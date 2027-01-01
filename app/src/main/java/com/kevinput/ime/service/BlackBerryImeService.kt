@@ -319,10 +319,10 @@ class BlackBerryImeService : InputMethodService() {
 
         val letter = KeyCodes.toLowerAsciiLetter(keyCode) ?: return false
 
-        // Long-press P flips to the next candidate page (zero trackpad overshoot)
+        // Long-press P flips to the next candidate page (overlapping last item as first of next page)
         if (keyCode == KeyCodes.KEYCODE_P) {
-            val pageSize = currentSettings.quickSelectCount
-            val hasNextPage = (currentPageStartOffset + pageSize) < currentRimeState.candidates.size ||
+            val pageStep = (currentSettings.quickSelectCount - 1).coerceAtLeast(1)
+            val hasNextPage = (currentPageStartOffset + pageStep) < currentRimeState.candidates.size ||
                 currentRimeState.hasMoreCandidates
             if (!hasNextPage) return false
             cancelLongPressTimer()
@@ -477,7 +477,8 @@ class BlackBerryImeService : InputMethodService() {
     private fun pageCandidates(deltaPages: Int) {
         if (currentRimeState.candidates.isEmpty()) return
         val pageSize = currentSettings.quickSelectCount
-        val targetOffset = (currentPageStartOffset + deltaPages * pageSize).coerceAtLeast(0)
+        val pageStep = (pageSize - 1).coerceAtLeast(1)
+        val targetOffset = (currentPageStartOffset + deltaPages * pageStep).coerceAtLeast(0)
         if (deltaPages > 0 && targetOffset + pageSize >= currentRimeState.candidates.size) {
             loadMoreCandidatesIfAvailable()
         }
@@ -502,7 +503,14 @@ class BlackBerryImeService : InputMethodService() {
         if (nextIdx != selectedCandidateIndex) {
             selectedCandidateIndex = nextIdx
             val pageSize = currentSettings.quickSelectCount
-            val newPageOffset = (selectedCandidateIndex / pageSize) * pageSize
+            val pageStep = (pageSize - 1).coerceAtLeast(1)
+            val newPageOffset = when {
+                selectedCandidateIndex >= currentPageStartOffset + pageSize ->
+                    currentPageStartOffset + pageStep
+                selectedCandidateIndex < currentPageStartOffset ->
+                    (currentPageStartOffset - pageStep).coerceAtLeast(0)
+                else -> currentPageStartOffset
+            }
             if (newPageOffset != currentPageStartOffset) {
                 currentPageStartOffset = newPageOffset
                 candidateAdapter?.setPageAndSelection(currentPageStartOffset, selectedCandidateIndex)
@@ -698,8 +706,9 @@ class BlackBerryImeService : InputMethodService() {
             return
         }
         val pageSize = currentSettings.quickSelectCount
-        val currentPage = (currentPageStartOffset / pageSize) + 1
-        val totalPages = ((total - 1) / pageSize) + 1
+        val pageStep = (pageSize - 1).coerceAtLeast(1)
+        val currentPage = (currentPageStartOffset / pageStep) + 1
+        val totalPages = if (total <= pageSize) 1 else ((total - pageSize - 1) / pageStep) + 2
         val suffix = if (currentRimeState.hasMoreCandidates) "+" else ""
         pageView.text = "$currentPage/$totalPages$suffix"
         container.visibility = View.VISIBLE
