@@ -75,6 +75,7 @@ class BlackBerryImeService : InputMethodService() {
     private var currentRimeState: RimeState = RimeState()
     private var selectedCandidateIndex: Int = 0
     private var currentPageStartOffset: Int = 0
+    private val pageStartHistory: MutableList<Int> = mutableListOf(0)
     private var currentCandidateLimit: Int = RimeEngine.DEFAULT_CANDIDATE_LIMIT
     private var isLoadingMoreCandidates: Boolean = false
     private val consumedKeyDowns: MutableSet<Int> = mutableSetOf()
@@ -477,20 +478,39 @@ class BlackBerryImeService : InputMethodService() {
     private fun pageCandidates(deltaPages: Int) {
         if (currentRimeState.candidates.isEmpty()) return
         val pageSize = currentSettings.quickSelectCount
-        val pageStep = (pageSize - 1).coerceAtLeast(1)
-        val targetOffset = (currentPageStartOffset + deltaPages * pageStep).coerceAtLeast(0)
-        if (deltaPages > 0 && targetOffset + pageSize >= currentRimeState.candidates.size) {
-            loadMoreCandidatesIfAvailable()
-        }
-        if (targetOffset >= currentRimeState.candidates.size) return
-        if (targetOffset == currentPageStartOffset && selectedCandidateIndex == targetOffset) return
+        val lm = candidateRecyclerView?.layoutManager as? LinearLayoutManager
 
-        currentPageStartOffset = targetOffset
-        selectedCandidateIndex = targetOffset
-        candidateAdapter?.setPageAndSelection(currentPageStartOffset, selectedCandidateIndex)
-        (candidateRecyclerView?.layoutManager as? LinearLayoutManager)
-            ?.scrollToPositionWithOffset(currentPageStartOffset, 0)
-        renderCandidatePageIndicator()
+        if (deltaPages > 0) {
+            val lastComplete = lm?.findLastCompletelyVisibleItemPosition() ?: -1
+            val visibleNext = if (lastComplete >= currentPageStartOffset) {
+                lastComplete + 1
+            } else {
+                currentPageStartOffset + (pageSize - 1).coerceAtLeast(1)
+            }
+            val maxStep = currentPageStartOffset + pageSize
+            val targetOffset = minOf(visibleNext, maxStep)
+
+            if (targetOffset + pageSize >= currentRimeState.candidates.size) {
+                loadMoreCandidatesIfAvailable()
+            }
+            if (targetOffset >= currentRimeState.candidates.size) return
+
+            pageStartHistory.add(targetOffset)
+            currentPageStartOffset = targetOffset
+            selectedCandidateIndex = targetOffset
+            candidateAdapter?.setPageAndSelection(currentPageStartOffset, selectedCandidateIndex)
+            lm?.scrollToPositionWithOffset(currentPageStartOffset, 0)
+            renderCandidatePageIndicator()
+        } else if (deltaPages < 0) {
+            if (pageStartHistory.size <= 1) return
+            pageStartHistory.removeAt(pageStartHistory.lastIndex)
+            val prevOffset = pageStartHistory.last()
+            currentPageStartOffset = prevOffset
+            selectedCandidateIndex = prevOffset
+            candidateAdapter?.setPageAndSelection(currentPageStartOffset, selectedCandidateIndex)
+            lm?.scrollToPositionWithOffset(currentPageStartOffset, 0)
+            renderCandidatePageIndicator()
+        }
     }
 
     private fun moveCandidateSelection(delta: Int) {
@@ -683,6 +703,8 @@ class BlackBerryImeService : InputMethodService() {
         currentRimeState = state
         selectedCandidateIndex = 0
         currentPageStartOffset = 0
+        pageStartHistory.clear()
+        pageStartHistory.add(0)
         preeditView?.text = state.preedit
         candidateAdapter?.submitCandidates(
             state.candidates,
@@ -705,10 +727,17 @@ class BlackBerryImeService : InputMethodService() {
             container.visibility = View.GONE
             return
         }
-        val pageSize = currentSettings.quickSelectCount
-        val pageStep = (pageSize - 1).coerceAtLeast(1)
-        val currentPage = (currentPageStartOffset / pageStep) + 1
-        val totalPages = if (total <= pageSize) 1 else ((total - pageSize - 1) / pageStep) + 2
+        val lm = candidateRecyclerView?.layoutManager as? LinearLayoutManager
+        val lastComplete = lm?.findLastCompletelyVisibleItemPosition() ?: -1
+        val visibleCount = if (lastComplete >= currentPageStartOffset) {
+            (lastComplete - currentPageStartOffset + 1).coerceIn(1, currentSettings.quickSelectCount)
+        } else {
+            currentSettings.quickSelectCount
+        }
+        val currentPage = pageStartHistory.size
+        val remaining = (total - (currentPageStartOffset + visibleCount)).coerceAtLeast(0)
+        val remainingPages = if (remaining == 0) 0 else ((remaining - 1) / visibleCount) + 1
+        val totalPages = currentPage + remainingPages
         val suffix = if (currentRimeState.hasMoreCandidates) "+" else ""
         pageView.text = "$currentPage/$totalPages$suffix"
         container.visibility = View.VISIBLE
