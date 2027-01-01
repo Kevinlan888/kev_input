@@ -64,7 +64,10 @@ class BlackBerryImeService : InputMethodService() {
     private var rootBar: LinearLayout? = null
     private var badgeView: TextView? = null
     private var preeditView: TextView? = null
+    private var candidatePageContainer: LinearLayout? = null
     private var candidatePageView: TextView? = null
+    private var pagePrevButton: TextView? = null
+    private var pageNextButton: TextView? = null
     private var dividerView: View? = null
     private var candidateRecyclerView: RecyclerView? = null
     private var candidateAdapter: CandidateAdapter? = null
@@ -140,8 +143,14 @@ class BlackBerryImeService : InputMethodService() {
         rootBar = view.findViewById(R.id.candidate_bar_root)
         badgeView = view.findViewById(R.id.tv_status_badge)
         preeditView = view.findViewById(R.id.tv_preedit)
+        candidatePageContainer = view.findViewById(R.id.candidate_page_container)
         candidatePageView = view.findViewById(R.id.tv_candidate_page)
+        pagePrevButton = view.findViewById(R.id.btn_page_prev)
+        pageNextButton = view.findViewById(R.id.btn_page_next)
         dividerView = view.findViewById(R.id.view_divider)
+
+        pagePrevButton?.setOnClickListener { pageCandidates(-1) }
+        pageNextButton?.setOnClickListener { pageCandidates(1) }
         candidateRecyclerView = view.findViewById(R.id.rv_candidates)
 
         badgeView?.setOnLongClickListener {
@@ -615,7 +624,18 @@ class BlackBerryImeService : InputMethodService() {
             this,
             if (dark) R.color.candidate_index_dark else R.color.candidate_index_light
         )
-        candidatePageView?.setTextColor(indexColor)
+        val pillBgColor = ContextCompat.getColor(
+            this,
+            if (dark) R.color.badge_bg_normal_dark else R.color.badge_bg_normal_light
+        )
+        val pillTextColor = ContextCompat.getColor(
+            this,
+            if (dark) R.color.badge_text_normal_dark else R.color.badge_text_normal_light
+        )
+        (candidatePageContainer?.background?.mutate() as? GradientDrawable)?.setColor(pillBgColor)
+        candidatePageView?.setTextColor(pillTextColor)
+        pagePrevButton?.setTextColor(pillTextColor)
+        pageNextButton?.setTextColor(pillTextColor)
         candidateAdapter?.updateAppearance(
             fontSizeSp = settings.candidateFontSizeSp.toFloat(),
             textColor = candidateColor,
@@ -670,10 +690,11 @@ class BlackBerryImeService : InputMethodService() {
     }
 
     private fun renderCandidatePageIndicator() {
+        val container = candidatePageContainer ?: return
         val pageView = candidatePageView ?: return
         val total = currentRimeState.candidates.size
         if (total == 0) {
-            pageView.visibility = View.GONE
+            container.visibility = View.GONE
             return
         }
         val pageSize = currentSettings.quickSelectCount
@@ -681,7 +702,7 @@ class BlackBerryImeService : InputMethodService() {
         val totalPages = ((total - 1) / pageSize) + 1
         val suffix = if (currentRimeState.hasMoreCandidates) "+" else ""
         pageView.text = "$currentPage/$totalPages$suffix"
-        pageView.visibility = View.VISIBLE
+        container.visibility = View.VISIBLE
     }
 
     private fun isDarkTheme(mode: ThemeMode): Boolean = when (mode) {
