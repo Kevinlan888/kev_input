@@ -64,12 +64,14 @@ class BlackBerryImeService : InputMethodService() {
     private var rootBar: LinearLayout? = null
     private var badgeView: TextView? = null
     private var preeditView: TextView? = null
+    private var candidatePageView: TextView? = null
     private var dividerView: View? = null
     private var candidateRecyclerView: RecyclerView? = null
     private var candidateAdapter: CandidateAdapter? = null
 
     private var currentRimeState: RimeState = RimeState()
     private var selectedCandidateIndex: Int = 0
+    private var currentPageStartOffset: Int = 0
     private var currentCandidateLimit: Int = RimeEngine.DEFAULT_CANDIDATE_LIMIT
     private var isLoadingMoreCandidates: Boolean = false
     private val consumedKeyDowns: MutableSet<Int> = mutableSetOf()
@@ -83,6 +85,9 @@ class BlackBerryImeService : InputMethodService() {
         onSelectCandidate = { index ->
             handleCandidateSelected(index)
             renderStatusBadge()
+        },
+        onNextPage = {
+            pageCandidates(1)
         }
     )
 
@@ -135,6 +140,7 @@ class BlackBerryImeService : InputMethodService() {
         rootBar = view.findViewById(R.id.candidate_bar_root)
         badgeView = view.findViewById(R.id.tv_status_badge)
         preeditView = view.findViewById(R.id.tv_preedit)
+        candidatePageView = view.findViewById(R.id.tv_candidate_page)
         dividerView = view.findViewById(R.id.view_divider)
         candidateRecyclerView = view.findViewById(R.id.rv_candidates)
 
@@ -303,14 +309,33 @@ class BlackBerryImeService : InputMethodService() {
         if (!rimeEngine.hasPreedit() || currentRimeState.candidates.isEmpty()) return false
 
         val letter = KeyCodes.toLowerAsciiLetter(keyCode) ?: return false
-        val candidateIndex = TOP_ROW_QUICK_SELECT_KEYCODES.indexOf(keyCode)
-        if (candidateIndex < 0) return false
-        if (candidateIndex >= currentSettings.quickSelectCount || candidateIndex !in currentRimeState.candidates.indices) {
+
+        // Long-press P flips to the next candidate page (zero trackpad overshoot)
+        if (keyCode == KeyCodes.KEYCODE_P) {
+            val pageSize = currentSettings.quickSelectCount
+            val hasNextPage = (currentPageStartOffset + pageSize) < currentRimeState.candidates.size ||
+                currentRimeState.hasMoreCandidates
+            if (!hasNextPage) return false
+            cancelLongPressTimer()
+            if (!longPressController.tryStartPendingNextPage(keyCode, letter)) return false
+            val runnable = Runnable {
+                longPressRunnable = null
+                longPressController.onLongPressTimeout(keyCode)
+            }
+            longPressRunnable = runnable
+            mainHandler.postDelayed(runnable, LONG_PRESS_SELECT_MS)
+            return true
+        }
+
+        val localIndex = TOP_ROW_QUICK_SELECT_KEYCODES.indexOf(keyCode)
+        if (localIndex < 0 || localIndex >= currentSettings.quickSelectCount) return false
+        val globalIndex = currentPageStartOffset + localIndex
+        if (globalIndex !in currentRimeState.candidates.indices) {
             return false
         }
 
         cancelLongPressTimer()
-        if (!longPressController.tryStartPending(keyCode, letter, candidateIndex)) return false
+        if (!longPressController.tryStartPending(keyCode, letter, globalIndex)) return false
         val runnable = Runnable {
             longPressRunnable = null
             longPressController.onLongPressTimeout(keyCode)
@@ -386,12 +411,16 @@ class BlackBerryImeService : InputMethodService() {
                 true
             }
             is KeyAction.SelectCandidate -> {
-                handleCandidateSelected(action.index)
+                handleCandidateSelected(currentPageStartOffset + action.index)
                 renderStatusBadge()
                 true
             }
             is KeyAction.MoveCandidateSelection -> {
                 moveCandidateSelection(action.delta)
+                true
+            }
+            is KeyAction.PageCandidates -> {
+                pageCandidates(action.deltaPages)
                 true
             }
             KeyAction.SelectHighlightedCandidate -> {
@@ -436,6 +465,24 @@ class BlackBerryImeService : InputMethodService() {
         }
     }
 
+    private fun pageCandidates(deltaPages: Int) {
+        if (currentRimeState.candidates.isEmpty()) return
+        val pageSize = currentSettings.quickSelectCount
+        val targetOffset = (currentPageStartOffset + deltaPages * pageSize).coerceAtLeast(0)
+        if (deltaPages > 0 && targetOffset + pageSize >= currentRimeState.candidates.size) {
+            loadMoreCandidatesIfAvailable()
+        }
+        if (targetOffset >= currentRimeState.candidates.size) return
+        if (targetOffset == currentPageStartOffset && selectedCandidateIndex == targetOffset) return
+
+        currentPageStartOffset = targetOffset
+        selectedCandidateIndex = targetOffset
+        candidateAdapter?.setPageAndSelection(currentPageStartOffset, selectedCandidateIndex)
+        (candidateRecyclerView?.layoutManager as? LinearLayoutManager)
+            ?.scrollToPositionWithOffset(currentPageStartOffset, 0)
+        renderCandidatePageIndicator()
+    }
+
     private fun moveCandidateSelection(delta: Int) {
         if (currentRimeState.candidates.isEmpty()) return
         if (delta > 0 && selectedCandidateIndex >= currentRimeState.candidates.size - 5) {
@@ -445,8 +492,18 @@ class BlackBerryImeService : InputMethodService() {
         val nextIdx = (selectedCandidateIndex + delta).coerceIn(0, maxIdx)
         if (nextIdx != selectedCandidateIndex) {
             selectedCandidateIndex = nextIdx
-            candidateAdapter?.setSelectedIndex(selectedCandidateIndex)
-            candidateRecyclerView?.smoothScrollToPosition(selectedCandidateIndex)
+            val pageSize = currentSettings.quickSelectCount
+            val newPageOffset = (selectedCandidateIndex / pageSize) * pageSize
+            if (newPageOffset != currentPageStartOffset) {
+                currentPageStartOffset = newPageOffset
+                candidateAdapter?.setPageAndSelection(currentPageStartOffset, selectedCandidateIndex)
+                (candidateRecyclerView?.layoutManager as? LinearLayoutManager)
+                    ?.scrollToPositionWithOffset(currentPageStartOffset, 0)
+                renderCandidatePageIndicator()
+            } else {
+                candidateAdapter?.setSelectedIndex(selectedCandidateIndex)
+                candidateRecyclerView?.smoothScrollToPosition(selectedCandidateIndex)
+            }
         }
     }
 
@@ -512,8 +569,10 @@ class BlackBerryImeService : InputMethodService() {
             currentRimeState.candidates,
             settings.quickSelectCount,
             selectedCandidateIndex,
-            settings.longPressLetterSelect
+            settings.longPressLetterSelect,
+            currentPageStartOffset
         )
+        renderCandidatePageIndicator()
     }
 
     private fun applyAppearance(settings: ImeSettings) {
@@ -556,6 +615,7 @@ class BlackBerryImeService : InputMethodService() {
             this,
             if (dark) R.color.candidate_index_dark else R.color.candidate_index_light
         )
+        candidatePageView?.setTextColor(indexColor)
         candidateAdapter?.updateAppearance(
             fontSizeSp = settings.candidateFontSizeSp.toFloat(),
             textColor = candidateColor,
@@ -594,16 +654,34 @@ class BlackBerryImeService : InputMethodService() {
     private fun renderRimeState(state: RimeState) {
         currentRimeState = state
         selectedCandidateIndex = 0
+        currentPageStartOffset = 0
         preeditView?.text = state.preedit
         candidateAdapter?.submitCandidates(
             state.candidates,
             currentSettings.quickSelectCount,
             selectedCandidateIndex,
-            currentSettings.longPressLetterSelect
+            currentSettings.longPressLetterSelect,
+            currentPageStartOffset
         )
         if (state.candidates.isNotEmpty()) {
             candidateRecyclerView?.scrollToPosition(0)
         }
+        renderCandidatePageIndicator()
+    }
+
+    private fun renderCandidatePageIndicator() {
+        val pageView = candidatePageView ?: return
+        val total = currentRimeState.candidates.size
+        if (total == 0) {
+            pageView.visibility = View.GONE
+            return
+        }
+        val pageSize = currentSettings.quickSelectCount
+        val currentPage = (currentPageStartOffset / pageSize) + 1
+        val totalPages = ((total - 1) / pageSize) + 1
+        val suffix = if (currentRimeState.hasMoreCandidates) "+" else ""
+        pageView.text = "$currentPage/$totalPages$suffix"
+        pageView.visibility = View.VISIBLE
     }
 
     private fun isDarkTheme(mode: ThemeMode): Boolean = when (mode) {

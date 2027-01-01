@@ -339,28 +339,49 @@ class KeyStateMachineTest {
     }
 
     @Test
-    fun dpadArrowKeysNavigateCandidatesWhenComposingAndPassThroughWhenIdle() {
+    fun dpadLeftRightMoveSelectionAndUpDownPageWith180msCooldown() {
         val sm = newMachine()
-        // When composing, D-pad arrows move candidate highlight and center/space selects it
+        // Left/Right move single candidate highlight; center selects highlighted
         assertEquals(
             KeyAction.MoveCandidateSelection(1),
-            sm.onKeyDown(key(KeyCodes.KEYCODE_DPAD_RIGHT, hasPreedit = true))
-        )
-        assertEquals(
-            KeyAction.MoveCandidateSelection(1),
-            sm.onKeyDown(key(KeyCodes.KEYCODE_DPAD_DOWN, hasPreedit = true))
+            sm.onKeyDown(key(KeyCodes.KEYCODE_DPAD_RIGHT, time = 1000, hasPreedit = true))
         )
         assertEquals(
             KeyAction.MoveCandidateSelection(-1),
-            sm.onKeyDown(key(KeyCodes.KEYCODE_DPAD_LEFT, hasPreedit = true))
-        )
-        assertEquals(
-            KeyAction.MoveCandidateSelection(-1),
-            sm.onKeyDown(key(KeyCodes.KEYCODE_DPAD_UP, hasPreedit = true))
+            sm.onKeyDown(key(KeyCodes.KEYCODE_DPAD_LEFT, time = 1020, hasPreedit = true))
         )
         assertEquals(
             KeyAction.SelectHighlightedCandidate,
-            sm.onKeyDown(key(KeyCodes.KEYCODE_DPAD_CENTER, hasPreedit = true))
+            sm.onKeyDown(key(KeyCodes.KEYCODE_DPAD_CENTER, time = 1040, hasPreedit = true))
+        )
+
+        // Down flips next page immediately; burst within 180ms is consumed (anti-overshoot)
+        assertEquals(
+            KeyAction.PageCandidates(1),
+            sm.onKeyDown(key(KeyCodes.KEYCODE_DPAD_DOWN, time = 1100, hasPreedit = true))
+        )
+        assertEquals(
+            KeyAction.ConsumeOnly,
+            sm.onKeyDown(key(KeyCodes.KEYCODE_DPAD_DOWN, time = 1150, hasPreedit = true))
+        )
+        assertEquals(
+            KeyAction.ConsumeOnly,
+            sm.onKeyDown(key(KeyCodes.KEYCODE_DPAD_DOWN, time = 1240, hasPreedit = true))
+        )
+        // Deliberate swipe >= 180ms later flips again
+        assertEquals(
+            KeyAction.PageCandidates(1),
+            sm.onKeyDown(key(KeyCodes.KEYCODE_DPAD_DOWN, time = 1300, hasPreedit = true))
+        )
+        // Repeat event ignored even after cooldown
+        assertEquals(
+            KeyAction.ConsumeOnly,
+            sm.onKeyDown(key(KeyCodes.KEYCODE_DPAD_DOWN, time = 1600, repeat = 1, hasPreedit = true))
+        )
+        // Up flips previous page after cooldown
+        assertEquals(
+            KeyAction.PageCandidates(-1),
+            sm.onKeyDown(key(KeyCodes.KEYCODE_DPAD_UP, time = 1650, hasPreedit = true))
         )
 
         // When NOT composing, D-pad keys pass through to move text cursor normally

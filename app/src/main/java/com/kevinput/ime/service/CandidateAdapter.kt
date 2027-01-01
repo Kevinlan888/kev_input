@@ -19,6 +19,7 @@ class CandidateAdapter(
 
     private var candidates: List<String> = emptyList()
     private var quickSelectCount: Int = 7
+    private var pageStartOffset: Int = 0
     private var useTopRowLetterLabels: Boolean = true
     private var selectedIndex: Int = 0
     private var fontSizeSp: Float = 20f
@@ -29,12 +30,24 @@ class CandidateAdapter(
         items: List<String>,
         quickSelectCount: Int,
         selectedIndex: Int = 0,
-        useTopRowLetterLabels: Boolean = this.useTopRowLetterLabels
+        useTopRowLetterLabels: Boolean = this.useTopRowLetterLabels,
+        pageStartOffset: Int = 0
     ) {
         this.candidates = items
         this.quickSelectCount = quickSelectCount
+        this.pageStartOffset = pageStartOffset.coerceAtLeast(0)
         this.useTopRowLetterLabels = useTopRowLetterLabels
         this.selectedIndex = if (items.isEmpty()) 0 else selectedIndex.coerceIn(0, items.lastIndex)
+        notifyDataSetChanged()
+    }
+
+    fun setPageAndSelection(newPageStartOffset: Int, newSelectedIndex: Int) {
+        if (candidates.isEmpty()) return
+        val clampedOffset = newPageStartOffset.coerceIn(0, candidates.lastIndex)
+        val clampedSel = newSelectedIndex.coerceIn(0, candidates.lastIndex)
+        if (clampedOffset == pageStartOffset && clampedSel == selectedIndex) return
+        pageStartOffset = clampedOffset
+        selectedIndex = clampedSel
         notifyDataSetChanged()
     }
 
@@ -107,11 +120,12 @@ class CandidateAdapter(
                 textView.setPadding(4, 4, 4, 4)
             }
 
-            if (position < quickSelectCount) {
-                val prefix = if (useTopRowLetterLabels && position in TOP_ROW_LABELS.indices) {
-                    "${TOP_ROW_LABELS[position]}."
+            val localIdx = position - pageStartOffset
+            if (localIdx in 0 until quickSelectCount) {
+                val prefix = if (useTopRowLetterLabels && localIdx in TOP_ROW_LABELS.indices) {
+                    "${TOP_ROW_LABELS[localIdx]}."
                 } else {
-                    "${position + 1}."
+                    "${localIdx + 1}."
                 }
                 val ssb = SpannableStringBuilder(prefix).append(word)
                 ssb.setSpan(

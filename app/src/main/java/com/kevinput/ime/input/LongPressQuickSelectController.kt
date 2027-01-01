@@ -12,11 +12,13 @@ package com.kevinput.ime.input
  */
 class LongPressQuickSelectController(
     private val onFlushLetter: (Char) -> Unit,
-    private val onSelectCandidate: (Int) -> Unit
+    private val onSelectCandidate: (Int) -> Unit,
+    private val onNextPage: () -> Unit = {}
 ) {
     private var pendingKeyCode: Int? = null
     private var pendingLetter: Char? = null
     private var pendingCandidateIndex: Int = -1
+    private var pendingIsNextPage: Boolean = false
     private var consumedAfterLongPressKeyCode: Int? = null
 
     fun hasPending(): Boolean = pendingKeyCode != null
@@ -31,6 +33,16 @@ class LongPressQuickSelectController(
         pendingKeyCode = keyCode
         pendingLetter = letter
         pendingCandidateIndex = candidateIndex
+        pendingIsNextPage = false
+        consumedAfterLongPressKeyCode = null
+        return true
+    }
+
+    fun tryStartPendingNextPage(keyCode: Int, letter: Char): Boolean {
+        pendingKeyCode = keyCode
+        pendingLetter = letter
+        pendingCandidateIndex = -1
+        pendingIsNextPage = true
         consumedAfterLongPressKeyCode = null
         return true
     }
@@ -40,11 +52,17 @@ class LongPressQuickSelectController(
     fun onLongPressTimeout(keyCode: Int): Boolean {
         if (pendingKeyCode != keyCode) return false
         val index = pendingCandidateIndex
+        val isNextPage = pendingIsNextPage
         pendingKeyCode = null
         pendingLetter = null
         pendingCandidateIndex = -1
+        pendingIsNextPage = false
         consumedAfterLongPressKeyCode = keyCode
-        onSelectCandidate(index)
+        if (isNextPage) {
+            onNextPage()
+        } else {
+            onSelectCandidate(index)
+        }
         return true
     }
 
@@ -82,6 +100,7 @@ class LongPressQuickSelectController(
         pendingKeyCode = null
         pendingLetter = null
         pendingCandidateIndex = -1
+        pendingIsNextPage = false
         consumedAfterLongPressKeyCode = null
     }
 }

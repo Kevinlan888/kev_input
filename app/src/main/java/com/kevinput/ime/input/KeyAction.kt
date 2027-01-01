@@ -44,6 +44,7 @@ sealed interface KeyAction {
     data class SendToRime(val keyCode: Int, val mask: Int = 0) : KeyAction
     data class SelectCandidate(val index: Int) : KeyAction
     data class MoveCandidateSelection(val delta: Int) : KeyAction
+    data class PageCandidates(val deltaPages: Int) : KeyAction
     data object SelectHighlightedCandidate : KeyAction
     data class CommitFirstThenCommitText(val text: String) : KeyAction
     data class CommitRawInputAndClear(val trailingText: String = "") : KeyAction

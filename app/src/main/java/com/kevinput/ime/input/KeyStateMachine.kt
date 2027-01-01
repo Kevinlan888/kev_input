@@ -19,6 +19,8 @@ class KeyStateMachine {
     private var shiftUsedAsChord: Boolean = false
     private var lastShiftTapUpTimeMs: Long = -1L
 
+    private var lastPageTurnTimeMs: Long = -1L
+
     private var toggleShortcut: ToggleShortcut = ToggleShortcut.SHIFT_SPACE
     private var altDoubleTapThresholdMs: Long = 300L
     private var quickSelectCount: Int = 7
@@ -87,6 +89,7 @@ class KeyStateMachine {
         altUsedAsChord = false
         shiftDown = false
         shiftUsedAsChord = false
+        lastPageTurnTimeMs = -1L
     }
 
     fun currentBadgeState(): StatusBadgeState = StatusBadgeState(language, altState, shiftState)
@@ -270,8 +273,10 @@ class KeyStateMachine {
         if (input.hasPreedit) {
             return when (input.keyCode) {
                 KeyCodes.KEYCODE_SPACE, KeyCodes.KEYCODE_DPAD_CENTER -> KeyAction.SelectHighlightedCandidate
-                KeyCodes.KEYCODE_DPAD_RIGHT, KeyCodes.KEYCODE_DPAD_DOWN -> KeyAction.MoveCandidateSelection(1)
-                KeyCodes.KEYCODE_DPAD_LEFT, KeyCodes.KEYCODE_DPAD_UP -> KeyAction.MoveCandidateSelection(-1)
+                KeyCodes.KEYCODE_DPAD_RIGHT -> KeyAction.MoveCandidateSelection(1)
+                KeyCodes.KEYCODE_DPAD_LEFT -> KeyAction.MoveCandidateSelection(-1)
+                KeyCodes.KEYCODE_DPAD_DOWN -> handlePageTurn(1, input)
+                KeyCodes.KEYCODE_DPAD_UP -> handlePageTurn(-1, input)
                 KeyCodes.KEYCODE_ENTER -> KeyAction.CommitRawInputAndClear()
                 KeyCodes.KEYCODE_DEL -> KeyAction.SendToRime(KeyCodes.XK_BACKSPACE, 0)
                 KeyCodes.KEYCODE_ESCAPE -> KeyAction.ClearComposition
@@ -302,5 +307,19 @@ class KeyStateMachine {
         }
         val output = if (uppercase) letter.uppercaseChar().toString() else letter.toString()
         return KeyAction.CommitText(output)
+    }
+
+    private fun handlePageTurn(deltaPages: Int, input: KeyInput): KeyAction {
+        if (input.repeatCount > 0) return KeyAction.ConsumeOnly
+        val now = input.eventTimeMs
+        if (lastPageTurnTimeMs >= 0L && (now - lastPageTurnTimeMs) < PAGE_TURN_COOLDOWN_MS) {
+            return KeyAction.ConsumeOnly
+        }
+        lastPageTurnTimeMs = now
+        return KeyAction.PageCandidates(deltaPages)
+    }
+
+    companion object {
+        const val PAGE_TURN_COOLDOWN_MS = 180L
     }
 }
