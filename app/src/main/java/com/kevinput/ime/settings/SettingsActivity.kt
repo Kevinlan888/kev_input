@@ -135,6 +135,9 @@ class SettingsActivity : ComponentActivity() {
                             onLongPressLetterSelectToggle = { enabled ->
                                 scope.launch { repository.setLongPressLetterSelect(enabled) }
                             },
+                            onLongPressShiftToggleLanguage = { enabled ->
+                                scope.launch { repository.setLongPressShiftToggleLanguage(enabled) }
+                            },
                             onOpenAltKeyMap = { currentScreen = SettingsScreen.ALT_KEY_MAP },
                             onBarHeightChange = { dp ->
                                 scope.launch { repository.setBarHeightDp(dp) }
@@ -229,6 +232,7 @@ private fun MainSettingsScreen(
     onToggleShortcutChange: (ToggleShortcut) -> Unit,
     onAltThresholdChange: (Int) -> Unit,
     onLongPressLetterSelectToggle: (Boolean) -> Unit,
+    onLongPressShiftToggleLanguage: (Boolean) -> Unit,
     onOpenAltKeyMap: () -> Unit,
     onBarHeightChange: (Int) -> Unit,
     onFontSizeChange: (Int) -> Unit,
@@ -339,6 +343,13 @@ private fun MainSettingsScreen(
                 subtitle = "开启后长按顶行 Q W E R T Y U I O 选第 1–9 个候选词，候选角标显示对应字母",
                 checked = settings.longPressLetterSelect,
                 onCheckedChange = onLongPressLetterSelectToggle
+            )
+
+            SwitchRow(
+                title = "长按 Shift 切换中英文",
+                subtitle = "开启后单独长按 Shift 键 400ms 直接切换中/英文（不影响 Shift+字母 与双击锁定）",
+                checked = settings.longPressShiftToggleLanguage,
+                onCheckedChange = onLongPressShiftToggleLanguage
             )
 
             OutlinedButton(

@@ -80,6 +80,7 @@ class BlackBerryImeService : InputMethodService() {
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private var longPressRunnable: Runnable? = null
+    private var shiftLongPressRunnable: Runnable? = null
     private val longPressController = LongPressQuickSelectController(
         onFlushLetter = { letter ->
             executeAction(KeyAction.SendToRime(letter.code, 0))
@@ -113,6 +114,7 @@ class BlackBerryImeService : InputMethodService() {
 
     override fun onDestroy() {
         cancelLongPressTimer()
+        cancelShiftLongPressTimer()
         longPressController.reset()
         serviceScope.cancel()
         super.onDestroy()
@@ -181,6 +183,7 @@ class BlackBerryImeService : InputMethodService() {
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
         super.onStartInput(attribute, restarting)
         cancelLongPressTimer()
+        cancelShiftLongPressTimer()
         longPressController.reset()
         closeSymbolPanelIfOpen()
         consumedKeyDowns.clear()
@@ -195,6 +198,7 @@ class BlackBerryImeService : InputMethodService() {
     override fun onFinishInput() {
         super.onFinishInput()
         cancelLongPressTimer()
+        cancelShiftLongPressTimer()
         longPressController.reset()
         closeSymbolPanelIfOpen()
         consumedKeyDowns.clear()
@@ -208,6 +212,7 @@ class BlackBerryImeService : InputMethodService() {
     override fun onWindowHidden() {
         super.onWindowHidden()
         cancelLongPressTimer()
+        cancelShiftLongPressTimer()
         longPressController.reset()
         closeSymbolPanelIfOpen()
         consumedKeyDowns.clear()
@@ -231,16 +236,27 @@ class BlackBerryImeService : InputMethodService() {
 
         // Highest-priority SYM symbol panel interception
         if (symbolPanelState.isVisible) {
+            cancelShiftLongPressTimer()
             if (handleSymbolPanelKeyDown(keyCode, event)) {
                 consumedKeyDowns.add(keyCode)
                 return true
             }
         } else if (KeyCodes.isSymKey(keyCode)) {
+            cancelShiftLongPressTimer()
             if (event.repeatCount == 0) {
                 openSymbolPanel()
             }
             consumedKeyDowns.add(keyCode)
             return true
+        }
+
+        // Long-press Shift alone (>= 400ms) toggles ZH <-> EN; pressing any other key cancels it
+        if (KeyCodes.isShiftKey(keyCode)) {
+            if (event.repeatCount == 0 && currentSettings.longPressShiftToggleLanguage) {
+                scheduleShiftLongPress()
+            }
+        } else {
+            cancelShiftLongPressTimer()
         }
 
         if (longPressController.isConsumedAfterLongPress(keyCode)) {
@@ -288,6 +304,10 @@ class BlackBerryImeService : InputMethodService() {
         if (symbolPanelState.isVisible) {
             consumedKeyDowns.remove(keyCode)
             return true
+        }
+
+        if (KeyCodes.isShiftKey(keyCode)) {
+            cancelShiftLongPressTimer()
         }
 
         if (longPressController.isPendingKey(keyCode)) {
@@ -404,6 +424,21 @@ class BlackBerryImeService : InputMethodService() {
     private fun cancelLongPressTimer() {
         longPressRunnable?.let { mainHandler.removeCallbacks(it) }
         longPressRunnable = null
+    }
+
+    private fun scheduleShiftLongPress() {
+        cancelShiftLongPressTimer()
+        val runnable = Runnable {
+            shiftLongPressRunnable = null
+            executeAction(stateMachine.toggleLanguageFromLongPressShift())
+        }
+        shiftLongPressRunnable = runnable
+        mainHandler.postDelayed(runnable, LONG_PRESS_SHIFT_TOGGLE_MS)
+    }
+
+    private fun cancelShiftLongPressTimer() {
+        shiftLongPressRunnable?.let { mainHandler.removeCallbacks(it) }
+        shiftLongPressRunnable = null
     }
 
     private fun executeAction(action: KeyAction): Boolean {
@@ -807,6 +842,7 @@ class BlackBerryImeService : InputMethodService() {
 
     companion object {
         private const val LONG_PRESS_SELECT_MS = 250L
+        private const val LONG_PRESS_SHIFT_TOGGLE_MS = 400L
         private val TOP_ROW_QUICK_SELECT_KEYCODES = intArrayOf(
             KeyCodes.KEYCODE_Q,
             KeyCodes.KEYCODE_W,

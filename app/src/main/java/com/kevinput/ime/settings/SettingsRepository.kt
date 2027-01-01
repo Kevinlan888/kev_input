@@ -57,6 +57,7 @@ class SettingsRepository(
                 altDoubleTapThresholdMs = (prefs[KEY_ALT_DOUBLE_TAP_MS] ?: ImeSettings.DEFAULT_ALT_DOUBLE_TAP_MS)
                     .coerceIn(ImeSettings.MIN_ALT_DOUBLE_TAP_MS, ImeSettings.MAX_ALT_DOUBLE_TAP_MS),
                 longPressLetterSelect = prefs[KEY_LONG_PRESS_LETTER_SELECT] ?: true,
+                longPressShiftToggleLanguage = prefs[KEY_LONG_PRESS_SHIFT_TOGGLE_LANG] ?: true,
                 customAltKeyMap = customMap,
                 barHeightDp = (prefs[KEY_BAR_HEIGHT_DP] ?: ImeSettings.DEFAULT_BAR_HEIGHT_DP)
                     .coerceIn(ImeSettings.MIN_BAR_HEIGHT_DP, ImeSettings.MAX_BAR_HEIGHT_DP),
@@ -105,6 +106,10 @@ class SettingsRepository(
         dataStore.edit { it[KEY_LONG_PRESS_LETTER_SELECT] = enabled }
     }
 
+    suspend fun setLongPressShiftToggleLanguage(enabled: Boolean) {
+        dataStore.edit { it[KEY_LONG_PRESS_SHIFT_TOGGLE_LANG] = enabled }
+    }
+
     suspend fun setCustomAltKeyMap(overrides: Map<Int, String>) {
         dataStore.edit {
             it[KEY_CUSTOM_ALT_KEY_MAP] = KeyMapConfig.serializeOverrides(overrides)
@@ -149,6 +154,7 @@ class SettingsRepository(
         private val KEY_TOGGLE_SHORTCUT = stringPreferencesKey("toggle_shortcut")
         private val KEY_ALT_DOUBLE_TAP_MS = intPreferencesKey("alt_double_tap_ms")
         private val KEY_LONG_PRESS_LETTER_SELECT = booleanPreferencesKey("long_press_letter_select")
+        private val KEY_LONG_PRESS_SHIFT_TOGGLE_LANG = booleanPreferencesKey("long_press_shift_toggle_lang")
         private val KEY_CUSTOM_ALT_KEY_MAP = stringPreferencesKey("custom_alt_key_map")
         private val KEY_BAR_HEIGHT_DP = intPreferencesKey("bar_height_dp")
         private val KEY_CANDIDATE_FONT_SIZE_SP = intPreferencesKey("candidate_font_size_sp")

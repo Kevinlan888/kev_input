@@ -52,6 +52,14 @@ class KeyStateMachine {
     fun isEnglishCandidateMode(): Boolean =
         language == LanguageMode.EN && englishCandidatesEnabled && activeOverride == FieldOverrideType.NONE
 
+    fun toggleLanguageFromLongPressShift(): KeyAction {
+        shiftUsedAsChord = true
+        language = if (language == LanguageMode.ZH) LanguageMode.EN else LanguageMode.ZH
+        altState = ModifierLockState.OFF
+        shiftState = ModifierLockState.OFF
+        return KeyAction.ToggleLanguage
+    }
+
     fun applyFieldOverride(type: FieldOverrideType) {
         if (type == FieldOverrideType.NONE) {
             clearFieldOverride()

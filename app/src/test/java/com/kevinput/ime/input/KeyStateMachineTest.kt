@@ -438,4 +438,19 @@ class KeyStateMachineTest {
             sm.onKeyDown(key(KeyCodes.KEYCODE_P, time = 300, hasPreedit = false))
         )
     }
+
+    @Test
+    fun toggleLanguageFromLongPressShiftSwitchesModeAndSuppressesReleaseLock() {
+        val sm = newMachine()
+        // Shift down -> long-press fires -> ZH becomes EN
+        sm.onKeyDown(key(KeyCodes.KEYCODE_SHIFT_LEFT, shift = true, time = 100))
+        assertEquals(KeyAction.ToggleLanguage, sm.toggleLanguageFromLongPressShift())
+        assertEquals(LanguageMode.EN, sm.currentBadgeState().language)
+        assertEquals(ModifierLockState.OFF, sm.currentBadgeState().shiftState)
+
+        // Lifting Shift afterwards must NOT enter single-lock ABC
+        sm.onKeyUp(key(KeyCodes.KEYCODE_SHIFT_LEFT, time = 550))
+        assertEquals(ModifierLockState.OFF, sm.currentBadgeState().shiftState)
+        assertEquals("En", sm.badgeLabel())
+    }
 }
