@@ -144,4 +144,49 @@ class RimeEngineTest {
         assertFalse(engine.hasPreedit())
         engine.clearComposition()
     }
+
+    @Test
+    fun selectSchemaBeforeInitializeIsPreservedAfterStartup() = runTest {
+        val backend = FakeRimeBackend()
+        val engine = RimeEngine(backend)
+        val dir = tempFolder.newFolder("rime_schema_race")
+
+        // Settings flow updates schema before initialize completes
+        engine.selectSchema("rime_ice")
+        assertTrue(engine.initialize({}, dir, "v1", "double_pinyin_flypy"))
+        assertEquals("rime_ice", backend.selectedSchema)
+    }
+
+    @Test
+    fun mainThreadCallsFailFastWhileDeployIsRunningWithoutBlocking() = runTest {
+        val deployEntered = java.util.concurrent.CountDownLatch(1)
+        val releaseDeploy = java.util.concurrent.CountDownLatch(1)
+        val blockingBackend = object : RimeBackend by FakeRimeBackend() {
+            override fun startup(sharedDir: String, userDir: String): Boolean = true
+            override fun selectSchema(schemaId: String): Boolean = true
+            override fun deploy(): Boolean {
+                deployEntered.countDown()
+                releaseDeploy.await()
+                return true
+            }
+        }
+        val engine = RimeEngine(blockingBackend)
+        val dir = tempFolder.newFolder("rime_nonblock")
+        assertTrue(engine.initialize({}, dir, "v1", "double_pinyin_flypy"))
+
+        val deployThread = Thread {
+            kotlinx.coroutines.runBlocking { engine.deploy() }
+        }.apply { start() }
+
+        assertTrue(deployEntered.await(2, java.util.concurrent.TimeUnit.SECONDS))
+        // Must return immediately (fail-fast) instead of blocking until releaseDeploy
+        val startMs = System.currentTimeMillis()
+        assertFalse(engine.hasPreedit())
+        assertEquals("", engine.processKey('a'.code).preedit)
+        val elapsedMs = System.currentTimeMillis() - startMs
+        assertTrue("Expected non-blocking call (<200ms), took ${elapsedMs}ms", elapsedMs < 200)
+
+        releaseDeploy.countDown()
+        deployThread.join(2000)
+    }
 }

@@ -1,5 +1,7 @@
 package com.kevinput.ime.rime
 
+import android.util.Log
+
 interface RimeBackend {
     fun startup(sharedDir: String, userDir: String): Boolean
     fun deploy(): Boolean
@@ -16,10 +18,13 @@ interface RimeBackend {
 
 object NativeRimeWrapper : RimeBackend {
 
+    private const val TAG = "NativeRimeWrapper"
+
     val isNativeAvailable: Boolean = try {
         System.loadLibrary("kev_rime_jni")
         true
-    } catch (_: UnsatisfiedLinkError) {
+    } catch (e: UnsatisfiedLinkError) {
+        Log.e(TAG, "Failed to load libkev_rime_jni.so", e)
         false
     }
 
@@ -27,12 +32,12 @@ object NativeRimeWrapper : RimeBackend {
     private external fun nativeDeploy(): Boolean
     private external fun nativeSelectSchema(schemaId: String): Boolean
     private external fun nativeProcessKey(keyCode: Int, mask: Int): Boolean
-    private external fun nativeGetPreedit(): String
-    private external fun nativeGetRawInput(): String
-    private external fun nativeGetCandidates(limit: Int): Array<String>
+    private external fun nativeGetPreeditUtf8(): ByteArray
+    private external fun nativeGetRawInputUtf8(): ByteArray
+    private external fun nativeGetCandidatesUtf8(limit: Int): Array<ByteArray>
     private external fun nativeSelectCandidate(index: Int): Boolean
     private external fun nativeClearComposition()
-    private external fun nativeGetCommitText(): String
+    private external fun nativeGetCommitTextUtf8(): ByteArray
     private external fun nativeShutdown()
 
     override fun startup(sharedDir: String, userDir: String): Boolean =
@@ -48,13 +53,17 @@ object NativeRimeWrapper : RimeBackend {
         if (isNativeAvailable) nativeProcessKey(keyCode, mask) else false
 
     override fun getPreedit(): String =
-        if (isNativeAvailable) nativeGetPreedit() else ""
+        if (isNativeAvailable) String(nativeGetPreeditUtf8(), Charsets.UTF_8) else ""
 
     override fun getRawInput(): String =
-        if (isNativeAvailable) nativeGetRawInput() else ""
+        if (isNativeAvailable) String(nativeGetRawInputUtf8(), Charsets.UTF_8) else ""
 
     override fun getCandidates(limit: Int): Array<String> =
-        if (isNativeAvailable) nativeGetCandidates(limit) else emptyArray()
+        if (isNativeAvailable) {
+            nativeGetCandidatesUtf8(limit).map { String(it, Charsets.UTF_8) }.toTypedArray()
+        } else {
+            emptyArray()
+        }
 
     override fun selectCandidate(index: Int): Boolean =
         if (isNativeAvailable) nativeSelectCandidate(index) else false
@@ -64,7 +73,7 @@ object NativeRimeWrapper : RimeBackend {
     }
 
     override fun getCommitText(): String =
-        if (isNativeAvailable) nativeGetCommitText() else ""
+        if (isNativeAvailable) String(nativeGetCommitTextUtf8(), Charsets.UTF_8) else ""
 
     override fun shutdown() {
         if (isNativeAvailable) nativeShutdown()

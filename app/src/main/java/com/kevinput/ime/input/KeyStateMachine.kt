@@ -82,6 +82,13 @@ class KeyStateMachine {
         }
     }
 
+    fun resetTransientModifiers() {
+        altDown = false
+        altUsedAsChord = false
+        shiftDown = false
+        shiftUsedAsChord = false
+    }
+
     fun currentBadgeState(): StatusBadgeState = StatusBadgeState(language, altState, shiftState)
 
     fun badgeLabel(): String = when {
@@ -121,8 +128,10 @@ class KeyStateMachine {
             return KeyAction.ConsumeOnly
         }
 
-        // Do not intercept Ctrl shortcuts (Ctrl+C/V/A/Z, etc.)
+        // Do not intercept Ctrl shortcuts (Ctrl+C/V/A/Z, etc.), but mark any held modifier as chord
         if (input.isCtrlPressed) {
+            if (altDown) altUsedAsChord = true
+            if (shiftDown) shiftUsedAsChord = true
             return KeyAction.PassThrough
         }
 
@@ -139,7 +148,14 @@ class KeyStateMachine {
                     altState = ModifierLockState.OFF
                 }
                 return action
+            } else if (altDown || input.isAltPressed) {
+                // Unmapped chord (e.g. Alt+Enter, Alt+Tab) must not lock Alt on release
+                altUsedAsChord = true
             }
+        }
+
+        if (shiftDown || input.isShiftPressed) {
+            shiftUsedAsChord = true
         }
 
         // 5. Chinese mode
@@ -224,15 +240,12 @@ class KeyStateMachine {
 
         val isDigitOrZero = mapped.length == 1 && mapped[0] in '0'..'9'
         if (language == LanguageMode.ZH && !isDigitOrZero) {
-            return if (useEnglishPunctuationInZh) {
+            val isAsciiPrintable = mapped.length == 1 && mapped[0].code in 0x20..0x7E
+            return if (useEnglishPunctuationInZh || !isAsciiPrintable) {
                 if (hasPreedit) KeyAction.CommitFirstThenCommitText(mapped)
                 else KeyAction.CommitText(mapped)
             } else {
-                if (mapped.length == 1) {
-                    KeyAction.SendToRime(mapped[0].code, 0)
-                } else {
-                    KeyAction.CommitText(mapped)
-                }
+                KeyAction.SendToRime(mapped[0].code, 0)
             }
         }
 

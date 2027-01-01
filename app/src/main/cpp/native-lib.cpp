@@ -1,5 +1,6 @@
 #include <jni.h>
 #include <android/log.h>
+#include <atomic>
 #include <cstring>
 #include <mutex>
 #include <string>
@@ -18,12 +19,28 @@ std::mutex g_mutex;
 RimeApi* g_api = nullptr;
 RimeSessionId g_session_id = 0;
 bool g_initialized = false;
+std::atomic<bool> g_deploy_failed{false};
 std::string g_shared_dir;
 std::string g_user_dir;
 std::string g_log_dir;
 
+void onRimeNotification(
+        void* /* context_object */,
+        RimeSessionId /* session_id */,
+        const char* message_type,
+        const char* message_value) {
+    if (!message_type || !message_value) return;
+    if (std::strcmp(message_type, "deploy") == 0) {
+        if (std::strcmp(message_value, "failure") == 0) {
+            g_deploy_failed.store(true);
+            LOGE("Rime reported deploy failure");
+        } else if (std::strcmp(message_value, "start") == 0) {
+            g_deploy_failed.store(false);
+        }
+    }
+}
+
 void fillTraits(RimeTraits& traits) {
-    RIME_STRUCT_INIT(RimeTraits, traits);
     traits.shared_data_dir = g_shared_dir.c_str();
     traits.user_data_dir = g_user_dir.c_str();
     traits.log_dir = g_log_dir.c_str();
@@ -46,6 +63,15 @@ std::string jstringToStdString(JNIEnv* env, jstring jstr) {
     std::string result(chars);
     env->ReleaseStringUTFChars(jstr, chars);
     return result;
+}
+
+jbyteArray stdStringToUtf8Bytes(JNIEnv* env, const std::string& str) {
+    const jsize len = static_cast<jsize>(str.size());
+    jbyteArray arr = env->NewByteArray(len);
+    if (arr && len > 0) {
+        env->SetByteArrayRegion(arr, 0, len, reinterpret_cast<const jbyte*>(str.data()));
+    }
+    return arr;
 }
 
 }  // namespace
@@ -73,11 +99,13 @@ Java_com_kevinput_ime_rime_NativeRimeWrapper_nativeStartup(
     g_shared_dir = jstringToStdString(env, sharedDir);
     g_user_dir = jstringToStdString(env, userDir);
     g_log_dir = g_user_dir;
+    g_deploy_failed.store(false);
 
-    RimeTraits traits;
+    RIME_STRUCT(RimeTraits, traits);
     fillTraits(traits);
 
     g_api->setup(&traits);
+    g_api->set_notification_handler(onRimeNotification, nullptr);
     g_api->initialize(&traits);
     if (g_api->start_maintenance(False)) {
         g_api->join_maintenance_thread();
@@ -115,7 +143,8 @@ Java_com_kevinput_ime_rime_NativeRimeWrapper_nativeDeploy(
         g_initialized = false;
     }
 
-    RimeTraits traits;
+    g_deploy_failed.store(false);
+    RIME_STRUCT(RimeTraits, traits);
     fillTraits(traits);
     g_api->initialize(&traits);
     if (g_api->start_maintenance(True)) {
@@ -125,11 +154,17 @@ Java_com_kevinput_ime_rime_NativeRimeWrapper_nativeDeploy(
     g_session_id = g_api->create_session();
     if (!g_session_id) {
         LOGE("Rime deploy failed: create_session() returned 0");
+        g_api->finalize();
+        g_initialized = false;
         return JNI_FALSE;
     }
 
     ensureChineseModeLocked();
     g_initialized = true;
+    if (g_deploy_failed.load()) {
+        LOGW("Rime deploy completed with reported failure");
+        return JNI_FALSE;
+    }
     LOGI("Rime deploy succeeded");
     return JNI_TRUE;
 }
@@ -160,12 +195,12 @@ Java_com_kevinput_ime_rime_NativeRimeWrapper_nativeProcessKey(
     return handled ? JNI_TRUE : JNI_FALSE;
 }
 
-JNIEXPORT jstring JNICALL
-Java_com_kevinput_ime_rime_NativeRimeWrapper_nativeGetPreedit(
+JNIEXPORT jbyteArray JNICALL
+Java_com_kevinput_ime_rime_NativeRimeWrapper_nativeGetPreeditUtf8(
         JNIEnv* env,
         jobject /* thiz */) {
     std::lock_guard<std::mutex> lock(g_mutex);
-    if (!g_api || !g_session_id) return env->NewStringUTF("");
+    if (!g_api || !g_session_id) return stdStringToUtf8Bytes(env, "");
 
     RIME_STRUCT(RimeContext, context);
     std::string preedit;
@@ -175,29 +210,30 @@ Java_com_kevinput_ime_rime_NativeRimeWrapper_nativeGetPreedit(
         }
         g_api->free_context(&context);
     }
-    return env->NewStringUTF(preedit.c_str());
+    return stdStringToUtf8Bytes(env, preedit);
 }
 
-JNIEXPORT jstring JNICALL
-Java_com_kevinput_ime_rime_NativeRimeWrapper_nativeGetRawInput(
+JNIEXPORT jbyteArray JNICALL
+Java_com_kevinput_ime_rime_NativeRimeWrapper_nativeGetRawInputUtf8(
         JNIEnv* env,
         jobject /* thiz */) {
     std::lock_guard<std::mutex> lock(g_mutex);
-    if (!g_api || !g_session_id) return env->NewStringUTF("");
+    if (!g_api || !g_session_id) return stdStringToUtf8Bytes(env, "");
 
     const char* raw = g_api->get_input(g_session_id);
-    return env->NewStringUTF(raw ? raw : "");
+    return stdStringToUtf8Bytes(env, raw ? std::string(raw) : std::string());
 }
 
 JNIEXPORT jobjectArray JNICALL
-Java_com_kevinput_ime_rime_NativeRimeWrapper_nativeGetCandidates(
+Java_com_kevinput_ime_rime_NativeRimeWrapper_nativeGetCandidatesUtf8(
         JNIEnv* env,
         jobject /* thiz */,
         jint limit) {
     std::lock_guard<std::mutex> lock(g_mutex);
-    jclass stringClass = env->FindClass("java/lang/String");
+    jclass byteArrayClass = env->FindClass("[B");
+    if (!byteArrayClass) return nullptr;
     if (!g_api || !g_session_id || limit <= 0) {
-        return env->NewObjectArray(0, stringClass, nullptr);
+        return env->NewObjectArray(0, byteArrayClass, nullptr);
     }
 
     std::vector<std::string> items;
@@ -213,11 +249,14 @@ Java_com_kevinput_ime_rime_NativeRimeWrapper_nativeGetCandidates(
         g_api->candidate_list_end(&iterator);
     }
 
-    jobjectArray result = env->NewObjectArray(static_cast<jsize>(items.size()), stringClass, nullptr);
+    jobjectArray result = env->NewObjectArray(static_cast<jsize>(items.size()), byteArrayClass, nullptr);
+    if (!result) return nullptr;
     for (size_t i = 0; i < items.size(); ++i) {
-        jstring s = env->NewStringUTF(items[i].c_str());
-        env->SetObjectArrayElement(result, static_cast<jsize>(i), s);
-        env->DeleteLocalRef(s);
+        jbyteArray bytes = stdStringToUtf8Bytes(env, items[i]);
+        if (bytes) {
+            env->SetObjectArrayElement(result, static_cast<jsize>(i), bytes);
+            env->DeleteLocalRef(bytes);
+        }
     }
     return result;
 }
@@ -242,12 +281,12 @@ Java_com_kevinput_ime_rime_NativeRimeWrapper_nativeClearComposition(
     g_api->clear_composition(g_session_id);
 }
 
-JNIEXPORT jstring JNICALL
-Java_com_kevinput_ime_rime_NativeRimeWrapper_nativeGetCommitText(
+JNIEXPORT jbyteArray JNICALL
+Java_com_kevinput_ime_rime_NativeRimeWrapper_nativeGetCommitTextUtf8(
         JNIEnv* env,
         jobject /* thiz */) {
     std::lock_guard<std::mutex> lock(g_mutex);
-    if (!g_api || !g_session_id) return env->NewStringUTF("");
+    if (!g_api || !g_session_id) return stdStringToUtf8Bytes(env, "");
 
     RIME_STRUCT(RimeCommit, commit);
     std::string text;
@@ -257,7 +296,7 @@ Java_com_kevinput_ime_rime_NativeRimeWrapper_nativeGetCommitText(
         }
         g_api->free_commit(&commit);
     }
-    return env->NewStringUTF(text.c_str());
+    return stdStringToUtf8Bytes(env, text);
 }
 
 JNIEXPORT void JNICALL

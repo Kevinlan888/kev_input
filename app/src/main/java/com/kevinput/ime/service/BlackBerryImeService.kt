@@ -32,6 +32,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 class BlackBerryImeService : InputMethodService() {
@@ -53,19 +54,23 @@ class BlackBerryImeService : InputMethodService() {
 
     private var currentRimeState: RimeState = RimeState()
     private var currentCandidateLimit: Int = RimeEngine.DEFAULT_CANDIDATE_LIMIT
+    private var isLoadingMoreCandidates: Boolean = false
+    private val consumedKeyDowns: MutableSet<Int> = mutableSetOf()
 
     override fun onCreate() {
         super.onCreate()
         settingsRepository = SettingsRepository.from(applicationContext)
 
         serviceScope.launch {
-            settingsRepository.settingsFlow.collectLatest { settings ->
-                applySettings(settings)
-            }
+            val initialSettings = settingsRepository.settingsFlow.first()
+            applySettings(initialSettings)
+            RimeEngineHolder.ensureInitialized(applicationContext, initialSettings.schemaId)
         }
 
         serviceScope.launch {
-            RimeEngineHolder.ensureInitialized(applicationContext, currentSettings.schemaId)
+            settingsRepository.settingsFlow.collectLatest { settings ->
+                applySettings(settings)
+            }
         }
     }
 
@@ -106,6 +111,8 @@ class BlackBerryImeService : InputMethodService() {
 
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
         super.onStartInput(attribute, restarting)
+        consumedKeyDowns.clear()
+        stateMachine.resetTransientModifiers()
         clearRimeComposition()
         val overrideType = detectFieldOverride(attribute?.inputType ?: 0)
         stateMachine.applyFieldOverride(overrideType)
@@ -114,8 +121,22 @@ class BlackBerryImeService : InputMethodService() {
 
     override fun onFinishInput() {
         super.onFinishInput()
+        consumedKeyDowns.clear()
+        stateMachine.resetTransientModifiers()
         clearRimeComposition()
         stateMachine.clearFieldOverride()
+        renderStatusBadge()
+    }
+
+    override fun onWindowHidden() {
+        super.onWindowHidden()
+        consumedKeyDowns.clear()
+        stateMachine.resetTransientModifiers()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        applyAppearance(currentSettings)
         renderStatusBadge()
     }
 
@@ -132,13 +153,19 @@ class BlackBerryImeService : InputMethodService() {
             repeatCount = event.repeatCount,
             hasPreedit = rimeEngine.hasPreedit()
         )
-        return executeAction(stateMachine.onKeyDown(input)) || super.onKeyDown(keyCode, event)
+        val consumed = executeAction(stateMachine.onKeyDown(input))
+        if (consumed) {
+            consumedKeyDowns.add(keyCode)
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
     }
 
     override fun onKeyUp(keyCode: Int, event: KeyEvent?): Boolean {
         KeyEventLogger.logIfEnabled(currentSettings.debugKeyEvent, "UP", keyCode, event)
         if (event == null) return super.onKeyUp(keyCode, event)
 
+        val wasConsumedOnDown = consumedKeyDowns.remove(keyCode)
         val input = KeyInput(
             keyCode = keyCode,
             isShiftPressed = event.isShiftPressed,
@@ -148,7 +175,8 @@ class BlackBerryImeService : InputMethodService() {
             repeatCount = event.repeatCount,
             hasPreedit = rimeEngine.hasPreedit()
         )
-        return executeAction(stateMachine.onKeyUp(input)) || super.onKeyUp(keyCode, event)
+        val consumedByStateMachine = executeAction(stateMachine.onKeyUp(input))
+        return consumedByStateMachine || wasConsumedOnDown || super.onKeyUp(keyCode, event)
     }
 
     private fun executeAction(action: KeyAction): Boolean {
@@ -221,17 +249,22 @@ class BlackBerryImeService : InputMethodService() {
     }
 
     private fun loadMoreCandidatesIfAvailable() {
-        if (!currentRimeState.hasMoreCandidates || !rimeEngine.hasPreedit()) return
-        val nextLimit = currentCandidateLimit + RimeEngine.DEFAULT_CANDIDATE_LIMIT
-        val fetched = rimeEngine.loadCandidates(nextLimit + 1)
-        val hasMore = fetched.size > nextLimit
-        val items = if (hasMore) fetched.take(nextLimit) else fetched
-        currentCandidateLimit = nextLimit
-        currentRimeState = currentRimeState.copy(
-            candidates = items,
-            hasMoreCandidates = hasMore
-        )
-        candidateAdapter?.submitCandidates(items, currentSettings.quickSelectCount)
+        if (isLoadingMoreCandidates || !currentRimeState.hasMoreCandidates || !rimeEngine.hasPreedit()) return
+        isLoadingMoreCandidates = true
+        try {
+            val nextLimit = currentCandidateLimit + RimeEngine.DEFAULT_CANDIDATE_LIMIT
+            val fetched = rimeEngine.loadCandidates(nextLimit + 1)
+            val hasMore = fetched.size > nextLimit
+            val items = if (hasMore) fetched.take(nextLimit) else fetched
+            currentCandidateLimit = nextLimit
+            currentRimeState = currentRimeState.copy(
+                candidates = items,
+                hasMoreCandidates = hasMore
+            )
+            candidateAdapter?.appendCandidates(items, currentSettings.quickSelectCount)
+        } finally {
+            isLoadingMoreCandidates = false
+        }
     }
 
     private fun clearRimeComposition() {

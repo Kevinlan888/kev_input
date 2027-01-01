@@ -29,6 +29,17 @@ class CandidateAdapter(
         notifyDataSetChanged()
     }
 
+    fun appendCandidates(allItems: List<String>, quickSelectCount: Int) {
+        val oldSize = this.candidates.size
+        this.candidates = allItems
+        this.quickSelectCount = quickSelectCount
+        if (allItems.size > oldSize) {
+            notifyItemRangeInserted(oldSize, allItems.size - oldSize)
+        } else {
+            notifyDataSetChanged()
+        }
+    }
+
     fun updateAppearance(fontSizeSp: Float, textColor: Int, indexColor: Int) {
         if (this.fontSizeSp == fontSizeSp && this.textColor == textColor && this.indexColor == indexColor) {
             return
@@ -49,7 +60,7 @@ class CandidateAdapter(
         val word = candidates[position]
         holder.bind(word, position)
         if (position >= candidates.size - 5 && candidates.isNotEmpty()) {
-            onNeedMoreCandidates()
+            holder.itemView.post { onNeedMoreCandidates() }
         }
     }
 
@@ -77,7 +88,10 @@ class CandidateAdapter(
             }
 
             itemView.setOnClickListener {
-                onCandidateClick(position)
+                val adapterPos = bindingAdapterPosition
+                if (adapterPos != RecyclerView.NO_POSITION) {
+                    onCandidateClick(adapterPos)
+                }
             }
         }
     }

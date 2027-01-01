@@ -41,6 +41,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -86,7 +87,7 @@ class SettingsActivity : ComponentActivity() {
                     }
 
                     val scope = rememberCoroutineScope()
-                    var isDeploying by mutableStateOf(false)
+                    var isDeploying by remember { mutableStateOf(false) }
 
                     when (currentScreen) {
                         SettingsScreen.MAIN -> MainSettingsScreen(

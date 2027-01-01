@@ -12,3 +12,5 @@ patch:
       Control_R: noop
       Caps_Lock: noop
       Eisu_toggle: noop
+  key_binder/bindings:
+    - { when: composing, accept: Escape, send: Escape }

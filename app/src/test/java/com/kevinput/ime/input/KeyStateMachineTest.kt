@@ -284,4 +284,57 @@ class KeyStateMachineTest {
         assertEquals(LanguageMode.ZH, sm.currentBadgeState().language)
         assertEquals(ModifierLockState.OFF, sm.currentBadgeState().altState)
     }
+
+    @Test
+    fun resetTransientModifiersClearsStuckAltAndShiftWithoutLosingLockState() {
+        val sm = newMachine()
+        // Hold Alt down, then focus is lost without receiving ACTION_UP
+        sm.onKeyDown(key(KeyCodes.KEYCODE_ALT_LEFT, alt = true, time = 100))
+        sm.resetTransientModifiers()
+
+        // Pressing W should now go to Rime as 'w', not commit "1"
+        assertEquals(
+            KeyAction.SendToRime('w'.code, 0),
+            sm.onKeyDown(key(KeyCodes.KEYCODE_W, time = 200))
+        )
+    }
+
+    @Test
+    fun unmappedKeyWhileAltHeldMarksChordAndDoesNotLockOnRelease() {
+        val sm = newMachine()
+        sm.onKeyDown(key(KeyCodes.KEYCODE_ALT_LEFT, alt = true, time = 100))
+        // Press Enter (unmapped) while holding Alt -> PassThrough, marks chord used
+        assertEquals(
+            KeyAction.PassThrough,
+            sm.onKeyDown(key(KeyCodes.KEYCODE_ENTER, alt = true, time = 150))
+        )
+        sm.onKeyUp(key(KeyCodes.KEYCODE_ALT_LEFT, time = 200))
+        assertEquals(ModifierLockState.OFF, sm.currentBadgeState().altState)
+    }
+
+    @Test
+    fun nonAsciiCustomAltMappingInZhCommitsDirectlyInsteadOfSendingInvalidKeysymToRime() {
+        val sm = KeyStateMachine().apply {
+            updateConfig(
+                useEnglishPunctuationInZh = false,
+                altKeyMap = KeyMapConfig.mergedMap(mapOf(KeyCodes.KEYCODE_Q to "￥"))
+            )
+        }
+        sm.onKeyDown(key(KeyCodes.KEYCODE_ALT_LEFT, alt = true, time = 100))
+        sm.onKeyUp(key(KeyCodes.KEYCODE_ALT_LEFT, time = 130))
+
+        // Must NOT send 0xFFE5 (XK_Caps_Lock) to Rime
+        assertEquals(
+            KeyAction.CommitText("￥"),
+            sm.onKeyDown(key(KeyCodes.KEYCODE_Q, time = 200, hasPreedit = false))
+        )
+
+        // When composing, commits first candidate then "￥"
+        sm.onKeyDown(key(KeyCodes.KEYCODE_ALT_LEFT, alt = true, time = 300))
+        sm.onKeyUp(key(KeyCodes.KEYCODE_ALT_LEFT, time = 330))
+        assertEquals(
+            KeyAction.CommitFirstThenCommitText("￥"),
+            sm.onKeyDown(key(KeyCodes.KEYCODE_Q, time = 400, hasPreedit = true))
+        )
+    }
 }
