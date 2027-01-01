@@ -108,7 +108,13 @@ if ($Force -or -not (Test-Path $FlypySchema)) {
     $KeepFiles = @(
         "default.yaml",
         "rime.lua",
+        "double_pinyin.schema.yaml",
         "double_pinyin_flypy.schema.yaml",
+        "double_pinyin_mspy.schema.yaml",
+        "double_pinyin_sogou.schema.yaml",
+        "double_pinyin_abc.schema.yaml",
+        "double_pinyin_jiajia.schema.yaml",
+        "double_pinyin_ziguang.schema.yaml",
         "rime_ice.schema.yaml",
         "rime_ice.dict.yaml",
         "melt_eng.schema.yaml",

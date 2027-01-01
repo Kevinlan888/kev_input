@@ -254,18 +254,14 @@ private fun MainSettingsScreen(
 
             // Section 1: 输入方案与 Rime
             SectionHeader("1. 输入方案与 Rime")
-            SchemaOptionRow(
-                title = "小鹤双拼（默认）",
-                subtitle = "double_pinyin_flypy",
-                selected = settings.schemaId == ImeSettings.SCHEMA_FLYPY,
-                onClick = { onSelectSchema(ImeSettings.SCHEMA_FLYPY) }
-            )
-            SchemaOptionRow(
-                title = "雾凇全拼",
-                subtitle = "rime_ice",
-                selected = settings.schemaId == ImeSettings.SCHEMA_RIME_ICE,
-                onClick = { onSelectSchema(ImeSettings.SCHEMA_RIME_ICE) }
-            )
+            ImeSettings.SUPPORTED_SCHEMAS.forEach { option ->
+                SchemaOptionRow(
+                    title = option.displayName,
+                    subtitle = option.id,
+                    selected = settings.schemaId == option.id,
+                    onClick = { onSelectSchema(option.id) }
+                )
+            }
 
             LabeledSlider(
                 label = "快捷选词候选数量",

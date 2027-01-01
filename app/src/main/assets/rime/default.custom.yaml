@@ -1,6 +1,12 @@
 patch:
   schema_list:
     - schema: double_pinyin_flypy
+    - schema: double_pinyin
+    - schema: double_pinyin_mspy
+    - schema: double_pinyin_sogou
+    - schema: double_pinyin_abc
+    - schema: double_pinyin_jiajia
+    - schema: double_pinyin_ziguang
     - schema: rime_ice
   menu/page_size: 9
   ascii_composer:

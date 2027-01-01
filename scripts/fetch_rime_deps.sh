@@ -40,7 +40,10 @@ curl -fsSL -L -H "User-Agent: KevInput-CI" \
 unzip -q -o "$TMP_DIR/rime-ice.zip" -d "$TMP_DIR/rime-ice"
 SRC_ROOT="$TMP_DIR/rime-ice/rime-ice-main"
 
-for f in default.yaml rime.lua double_pinyin_flypy.schema.yaml rime_ice.schema.yaml \
+for f in default.yaml rime.lua \
+         double_pinyin.schema.yaml double_pinyin_flypy.schema.yaml double_pinyin_mspy.schema.yaml \
+         double_pinyin_sogou.schema.yaml double_pinyin_abc.schema.yaml double_pinyin_jiajia.schema.yaml \
+         double_pinyin_ziguang.schema.yaml rime_ice.schema.yaml \
          rime_ice.dict.yaml melt_eng.schema.yaml melt_eng.dict.yaml \
          radical_pinyin.schema.yaml radical_pinyin.dict.yaml \
          symbols_v.yaml symbols_caps_v.yaml custom_phrase.txt; do

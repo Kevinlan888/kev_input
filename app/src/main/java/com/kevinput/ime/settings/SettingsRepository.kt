@@ -29,7 +29,7 @@ class SettingsRepository(
         }
         .map { prefs ->
             val rawSchema = prefs[KEY_SCHEMA_ID] ?: ImeSettings.DEFAULT_SCHEMA_ID
-            val schemaId = if (rawSchema == ImeSettings.SCHEMA_FLYPY || rawSchema == ImeSettings.SCHEMA_RIME_ICE) {
+            val schemaId = if (ImeSettings.isSupportedSchema(rawSchema)) {
                 rawSchema
             } else {
                 ImeSettings.DEFAULT_SCHEMA_ID
