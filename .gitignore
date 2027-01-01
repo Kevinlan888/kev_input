@@ -17,3 +17,9 @@ captures/
 *.log
 .DS_Store
 Thumbs.db
+
+# Fetched by scripts/fetch_rime_deps.ps1 (reproducible)
+app/src/main/jniLibs/
+app/src/main/cpp/include/rime_api.h
+app/src/main/assets/rime/*
+!app/src/main/assets/rime/default.custom.yaml
