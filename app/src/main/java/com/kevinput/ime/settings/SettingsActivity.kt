@@ -129,6 +129,9 @@ class SettingsActivity : ComponentActivity() {
                             onAltThresholdChange = { ms ->
                                 scope.launch { repository.setAltDoubleTapThresholdMs(ms) }
                             },
+                            onLongPressLetterSelectToggle = { enabled ->
+                                scope.launch { repository.setLongPressLetterSelect(enabled) }
+                            },
                             onOpenAltKeyMap = { currentScreen = SettingsScreen.ALT_KEY_MAP },
                             onBarHeightChange = { dp ->
                                 scope.launch { repository.setBarHeightDp(dp) }
@@ -221,6 +224,7 @@ private fun MainSettingsScreen(
     onDeployRime: () -> Unit,
     onToggleShortcutChange: (ToggleShortcut) -> Unit,
     onAltThresholdChange: (Int) -> Unit,
+    onLongPressLetterSelectToggle: (Boolean) -> Unit,
     onOpenAltKeyMap: () -> Unit,
     onBarHeightChange: (Int) -> Unit,
     onFontSizeChange: (Int) -> Unit,
@@ -321,6 +325,13 @@ private fun MainSettingsScreen(
                 range = ImeSettings.MIN_ALT_DOUBLE_TAP_MS.toFloat()..ImeSettings.MAX_ALT_DOUBLE_TAP_MS.toFloat(),
                 steps = 5,
                 onValueChange = { onAltThresholdChange((it / 50f).roundToInt() * 50) }
+            )
+
+            SwitchRow(
+                title = "长按字母选择候选",
+                subtitle = "开启后长按顶行 Q W E R T Y U I O 选第 1–9 个候选词，候选角标显示对应字母",
+                checked = settings.longPressLetterSelect,
+                onCheckedChange = onLongPressLetterSelectToggle
             )
 
             OutlinedButton(

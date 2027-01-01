@@ -14,6 +14,7 @@ data class ImeSettings(
     val useEnglishPunctuationInZh: Boolean = false,
     val toggleShortcut: ToggleShortcut = ToggleShortcut.SHIFT_SPACE,
     val altDoubleTapThresholdMs: Int = DEFAULT_ALT_DOUBLE_TAP_MS,
+    val longPressLetterSelect: Boolean = true,
     val customAltKeyMap: Map<Int, String> = emptyMap(),
     val barHeightDp: Int = DEFAULT_BAR_HEIGHT_DP,
     val candidateFontSizeSp: Int = DEFAULT_CANDIDATE_FONT_SIZE_SP,

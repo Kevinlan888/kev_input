@@ -19,22 +19,34 @@ class CandidateAdapter(
 
     private var candidates: List<String> = emptyList()
     private var quickSelectCount: Int = 7
+    private var useTopRowLetterLabels: Boolean = true
     private var selectedIndex: Int = 0
     private var fontSizeSp: Float = 20f
     private var textColor: Int = Color.WHITE
     private var indexColor: Int = Color.LTGRAY
 
-    fun submitCandidates(items: List<String>, quickSelectCount: Int, selectedIndex: Int = 0) {
+    fun submitCandidates(
+        items: List<String>,
+        quickSelectCount: Int,
+        selectedIndex: Int = 0,
+        useTopRowLetterLabels: Boolean = this.useTopRowLetterLabels
+    ) {
         this.candidates = items
         this.quickSelectCount = quickSelectCount
+        this.useTopRowLetterLabels = useTopRowLetterLabels
         this.selectedIndex = if (items.isEmpty()) 0 else selectedIndex.coerceIn(0, items.lastIndex)
         notifyDataSetChanged()
     }
 
-    fun appendCandidates(allItems: List<String>, quickSelectCount: Int) {
+    fun appendCandidates(
+        allItems: List<String>,
+        quickSelectCount: Int,
+        useTopRowLetterLabels: Boolean = this.useTopRowLetterLabels
+    ) {
         val oldSize = this.candidates.size
         this.candidates = allItems
         this.quickSelectCount = quickSelectCount
+        this.useTopRowLetterLabels = useTopRowLetterLabels
         if (allItems.size > oldSize) {
             notifyItemRangeInserted(oldSize, allItems.size - oldSize)
         } else {
@@ -96,7 +108,11 @@ class CandidateAdapter(
             }
 
             if (position < quickSelectCount) {
-                val prefix = "${position + 1}."
+                val prefix = if (useTopRowLetterLabels && position in TOP_ROW_LABELS.indices) {
+                    "${TOP_ROW_LABELS[position]}."
+                } else {
+                    "${position + 1}."
+                }
                 val ssb = SpannableStringBuilder(prefix).append(word)
                 ssb.setSpan(
                     ForegroundColorSpan(activeIndexColor),
@@ -116,5 +132,9 @@ class CandidateAdapter(
                 }
             }
         }
+    }
+
+    companion object {
+        val TOP_ROW_LABELS = arrayOf("Q", "W", "E", "R", "T", "Y", "U", "I", "O")
     }
 }

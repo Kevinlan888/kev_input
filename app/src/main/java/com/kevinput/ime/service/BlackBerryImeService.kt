@@ -296,18 +296,16 @@ class BlackBerryImeService : InputMethodService() {
     }
 
     private fun tryStartLongPressQuickSelect(keyCode: Int, event: KeyEvent): Boolean {
+        if (!currentSettings.longPressLetterSelect) return false
         val badge = stateMachine.currentBadgeState()
         if (badge.language != LanguageMode.ZH || badge.altState != ModifierLockState.OFF) return false
         if (event.isAltPressed || event.isShiftPressed || event.isCtrlPressed) return false
         if (!rimeEngine.hasPreedit() || currentRimeState.candidates.isEmpty()) return false
 
         val letter = KeyCodes.toLowerAsciiLetter(keyCode) ?: return false
-        val mapped = KeyMapConfig.mergedMap(currentSettings.customAltKeyMap)[keyCode] ?: return false
-        if (mapped.length != 1 || mapped[0] !in '1'..'9') return false
-
-        val digit = mapped[0] - '0'
-        val candidateIndex = digit - 1
-        if (digit > currentSettings.quickSelectCount || candidateIndex !in currentRimeState.candidates.indices) {
+        val candidateIndex = TOP_ROW_QUICK_SELECT_KEYCODES.indexOf(keyCode)
+        if (candidateIndex < 0) return false
+        if (candidateIndex >= currentSettings.quickSelectCount || candidateIndex !in currentRimeState.candidates.indices) {
             return false
         }
 
@@ -475,7 +473,11 @@ class BlackBerryImeService : InputMethodService() {
                 candidates = items,
                 hasMoreCandidates = hasMore
             )
-            candidateAdapter?.appendCandidates(items, currentSettings.quickSelectCount)
+            candidateAdapter?.appendCandidates(
+                items,
+                currentSettings.quickSelectCount,
+                currentSettings.longPressLetterSelect
+            )
         } finally {
             isLoadingMoreCandidates = false
         }
@@ -506,7 +508,12 @@ class BlackBerryImeService : InputMethodService() {
 
         applyAppearance(settings)
         renderStatusBadge()
-        candidateAdapter?.submitCandidates(currentRimeState.candidates, settings.quickSelectCount)
+        candidateAdapter?.submitCandidates(
+            currentRimeState.candidates,
+            settings.quickSelectCount,
+            selectedCandidateIndex,
+            settings.longPressLetterSelect
+        )
     }
 
     private fun applyAppearance(settings: ImeSettings) {
@@ -588,7 +595,12 @@ class BlackBerryImeService : InputMethodService() {
         currentRimeState = state
         selectedCandidateIndex = 0
         preeditView?.text = state.preedit
-        candidateAdapter?.submitCandidates(state.candidates, currentSettings.quickSelectCount, selectedCandidateIndex)
+        candidateAdapter?.submitCandidates(
+            state.candidates,
+            currentSettings.quickSelectCount,
+            selectedCandidateIndex,
+            currentSettings.longPressLetterSelect
+        )
         if (state.candidates.isNotEmpty()) {
             candidateRecyclerView?.scrollToPosition(0)
         }
@@ -622,5 +634,16 @@ class BlackBerryImeService : InputMethodService() {
 
     companion object {
         private const val LONG_PRESS_SELECT_MS = 250L
+        private val TOP_ROW_QUICK_SELECT_KEYCODES = intArrayOf(
+            KeyCodes.KEYCODE_Q,
+            KeyCodes.KEYCODE_W,
+            KeyCodes.KEYCODE_E,
+            KeyCodes.KEYCODE_R,
+            KeyCodes.KEYCODE_T,
+            KeyCodes.KEYCODE_Y,
+            KeyCodes.KEYCODE_U,
+            KeyCodes.KEYCODE_I,
+            KeyCodes.KEYCODE_O
+        )
     }
 }
