@@ -2,6 +2,7 @@ package com.kevinput.ime.settings
 
 import android.os.Bundle
 import android.view.KeyEvent
+import android.view.inputmethod.InputMethodManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -93,6 +94,10 @@ class SettingsActivity : ComponentActivity() {
                         SettingsScreen.MAIN -> MainSettingsScreen(
                             settings = settings,
                             isDeploying = isDeploying,
+                            onShowImePicker = {
+                                val imm = getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager
+                                imm?.showInputMethodPicker()
+                            },
                             onSelectSchema = { schema ->
                                 scope.launch {
                                     repository.setSchemaId(schema)
@@ -202,6 +207,7 @@ class SettingsActivity : ComponentActivity() {
 private fun MainSettingsScreen(
     settings: ImeSettings,
     isDeploying: Boolean,
+    onShowImePicker: () -> Unit,
     onSelectSchema: (String) -> Unit,
     onQuickSelectCountChange: (Int) -> Unit,
     onEnglishPunctuationToggle: (Boolean) -> Unit,
@@ -228,6 +234,13 @@ private fun MainSettingsScreen(
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            OutlinedButton(
+                onClick = onShowImePicker,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("切换输入法（KevInput / Gboard）")
+            }
+
             // Section 1: 输入方案与 Rime
             SectionHeader("1. 输入方案与 Rime")
             SchemaOptionRow(

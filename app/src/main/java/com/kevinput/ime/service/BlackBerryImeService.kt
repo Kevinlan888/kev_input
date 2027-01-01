@@ -8,6 +8,7 @@ import android.util.TypedValue
 import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.ContextCompat
@@ -90,6 +91,12 @@ class BlackBerryImeService : InputMethodService() {
         preeditView = view.findViewById(R.id.tv_preedit)
         dividerView = view.findViewById(R.id.view_divider)
         candidateRecyclerView = view.findViewById(R.id.rv_candidates)
+
+        badgeView?.setOnLongClickListener {
+            val imm = getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager
+            imm?.showInputMethodPicker()
+            true
+        }
 
         val adapter = CandidateAdapter(
             onCandidateClick = { index -> handleCandidateSelected(index) },
