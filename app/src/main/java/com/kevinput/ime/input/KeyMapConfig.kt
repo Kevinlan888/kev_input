@@ -54,6 +54,7 @@ object KeyCodes {
     const val KEYCODE_SHIFT_LEFT = 59
     const val KEYCODE_SHIFT_RIGHT = 60
     const val KEYCODE_SPACE = 62
+    const val KEYCODE_SYM = 63
     const val KEYCODE_ENTER = 66
     const val KEYCODE_DEL = 67
     const val KEYCODE_ESCAPE = 111
@@ -64,7 +65,10 @@ object KeyCodes {
     const val XK_BACKSPACE = 0xff08
 
     fun isAltKey(keyCode: Int): Boolean =
-        keyCode == KEYCODE_ALT_LEFT || keyCode == KEYCODE_ALT_RIGHT
+        keyCode == KEYCODE_ALT_LEFT
+
+    fun isSymKey(keyCode: Int): Boolean =
+        keyCode == KEYCODE_ALT_RIGHT || keyCode == KEYCODE_SYM
 
     fun isShiftKey(keyCode: Int): Boolean =
         keyCode == KEYCODE_SHIFT_LEFT || keyCode == KEYCODE_SHIFT_RIGHT

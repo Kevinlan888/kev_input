@@ -33,6 +33,11 @@ import com.kevinput.ime.settings.ImeSettings
 import com.kevinput.ime.settings.KeyTesterBus
 import com.kevinput.ime.settings.SettingsRepository
 import com.kevinput.ime.settings.ThemeMode
+import com.kevinput.ime.symbol.SymbolConfig
+import com.kevinput.ime.symbol.SymbolConfigLoader
+import com.kevinput.ime.symbol.SymbolPanelAction
+import com.kevinput.ime.symbol.SymbolPanelState
+import com.kevinput.ime.symbol.SymbolPanelView
 import com.kevinput.ime.util.KeyEventLogger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -51,6 +56,10 @@ class BlackBerryImeService : InputMethodService() {
     private lateinit var settingsRepository: SettingsRepository
     private var currentSettings: ImeSettings = ImeSettings()
     private var lastAppliedSchema: String? = null
+
+    private var symbolPanelView: SymbolPanelView? = null
+    private var symbolConfig: SymbolConfig = SymbolConfigLoader.defaultConfig()
+    private val symbolPanelState = SymbolPanelState()
 
     private var rootBar: LinearLayout? = null
     private var badgeView: TextView? = null
@@ -80,6 +89,7 @@ class BlackBerryImeService : InputMethodService() {
     override fun onCreate() {
         super.onCreate()
         settingsRepository = SettingsRepository.from(applicationContext)
+        symbolConfig = SymbolConfigLoader.loadFromAssets(applicationContext)
 
         serviceScope.launch {
             val initialSettings = settingsRepository.settingsFlow.first()
@@ -106,7 +116,22 @@ class BlackBerryImeService : InputMethodService() {
     override fun onEvaluateFullscreenMode(): Boolean = false
 
     override fun onCreateInputView(): View {
-        val view = layoutInflater.inflate(R.layout.view_candidate_bar, null)
+        val view = layoutInflater.inflate(R.layout.view_ime_root, null)
+        symbolPanelView = view.findViewById<SymbolPanelView>(R.id.symbol_panel_view)?.apply {
+            onSymbolSelected = { symbol ->
+                symbolPanelState.close()
+                currentInputConnection?.commitText(symbol, 1)
+                render(symbolPanelState)
+            }
+            onPageSelected = { pageIndex ->
+                symbolPanelState.selectPage(pageIndex)
+                render(symbolPanelState)
+            }
+            onCloseRequested = {
+                symbolPanelState.close()
+                render(symbolPanelState)
+            }
+        }
         rootBar = view.findViewById(R.id.candidate_bar_root)
         badgeView = view.findViewById(R.id.tv_status_badge)
         preeditView = view.findViewById(R.id.tv_preedit)
@@ -134,6 +159,7 @@ class BlackBerryImeService : InputMethodService() {
         applyAppearance(currentSettings)
         renderStatusBadge()
         renderRimeState(currentRimeState)
+        symbolPanelView?.render(symbolPanelState)
         return view
     }
 
@@ -141,6 +167,7 @@ class BlackBerryImeService : InputMethodService() {
         super.onStartInput(attribute, restarting)
         cancelLongPressTimer()
         longPressController.reset()
+        closeSymbolPanelIfOpen()
         consumedKeyDowns.clear()
         stateMachine.resetTransientModifiers()
         clearRimeComposition()
@@ -153,6 +180,7 @@ class BlackBerryImeService : InputMethodService() {
         super.onFinishInput()
         cancelLongPressTimer()
         longPressController.reset()
+        closeSymbolPanelIfOpen()
         consumedKeyDowns.clear()
         stateMachine.resetTransientModifiers()
         clearRimeComposition()
@@ -164,6 +192,7 @@ class BlackBerryImeService : InputMethodService() {
         super.onWindowHidden()
         cancelLongPressTimer()
         longPressController.reset()
+        closeSymbolPanelIfOpen()
         consumedKeyDowns.clear()
         stateMachine.resetTransientModifiers()
     }
@@ -180,6 +209,20 @@ class BlackBerryImeService : InputMethodService() {
 
         if (KeyTesterBus.isTesterActive && keyCode != KeyEvent.KEYCODE_BACK) {
             KeyTesterBus.emit("DOWN", keyCode, event)
+            return true
+        }
+
+        // Highest-priority SYM symbol panel interception
+        if (symbolPanelState.isVisible) {
+            if (handleSymbolPanelKeyDown(keyCode, event)) {
+                consumedKeyDowns.add(keyCode)
+                return true
+            }
+        } else if (KeyCodes.isSymKey(keyCode)) {
+            if (event.repeatCount == 0) {
+                openSymbolPanel()
+            }
+            consumedKeyDowns.add(keyCode)
             return true
         }
 
@@ -222,6 +265,11 @@ class BlackBerryImeService : InputMethodService() {
 
         if (KeyTesterBus.isTesterActive && keyCode != KeyEvent.KEYCODE_BACK) {
             KeyTesterBus.emit("UP", keyCode, event)
+            return true
+        }
+
+        if (symbolPanelState.isVisible) {
+            consumedKeyDowns.remove(keyCode)
             return true
         }
 
@@ -272,6 +320,49 @@ class BlackBerryImeService : InputMethodService() {
         longPressRunnable = runnable
         mainHandler.postDelayed(runnable, LONG_PRESS_SELECT_MS)
         return true
+    }
+
+    private fun openSymbolPanel() {
+        cancelLongPressTimer()
+        longPressController.reset()
+        // If currently composing pinyin, commit the highlighted candidate first so no text is lost
+        if (rimeEngine.hasPreedit() && currentRimeState.candidates.isNotEmpty()) {
+            handleCandidateSelected(selectedCandidateIndex)
+        } else if (rimeEngine.hasPreedit()) {
+            clearRimeComposition()
+        }
+        val useChineseSymbols = stateMachine.currentBadgeState().language == LanguageMode.ZH &&
+            !currentSettings.useEnglishPunctuationInZh
+        val pages = if (useChineseSymbols) symbolConfig.zhPages else symbolConfig.enPages
+        symbolPanelState.open(pages, symbolConfig.columns)
+        symbolPanelView?.render(symbolPanelState)
+    }
+
+    private fun handleSymbolPanelKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        return when (val action = symbolPanelState.onKeyDown(keyCode, event.isShiftPressed, event.repeatCount)) {
+            SymbolPanelAction.NotHandled -> false
+            SymbolPanelAction.Consumed -> true
+            SymbolPanelAction.StateChanged -> {
+                symbolPanelView?.render(symbolPanelState)
+                true
+            }
+            SymbolPanelAction.Closed -> {
+                symbolPanelView?.render(symbolPanelState)
+                true
+            }
+            is SymbolPanelAction.CommitAndClose -> {
+                currentInputConnection?.commitText(action.symbol, 1)
+                symbolPanelView?.render(symbolPanelState)
+                true
+            }
+        }
+    }
+
+    private fun closeSymbolPanelIfOpen() {
+        if (symbolPanelState.isVisible) {
+            symbolPanelState.close()
+            symbolPanelView?.render(symbolPanelState)
+        }
     }
 
     private fun cancelLongPressTimer() {
@@ -436,6 +527,10 @@ class BlackBerryImeService : InputMethodService() {
         }
 
         val dark = isDarkTheme(settings.themeMode)
+        symbolPanelView?.applyTheme(dark)
+        if (symbolPanelState.isVisible) {
+            symbolPanelView?.render(symbolPanelState)
+        }
         bar.setBackgroundColor(
             ContextCompat.getColor(this, if (dark) R.color.bar_bg_dark else R.color.bar_bg_light)
         )

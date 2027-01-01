@@ -1,0 +1,167 @@
+{
+  "columns": 5,
+  "zh": [
+    {
+      "category": "常用",
+      "items": [
+        { "key": "Q", "keyCode": 45, "symbol": "，" },
+        { "key": "W", "keyCode": 51, "symbol": "。" },
+        { "key": "E", "keyCode": 33, "symbol": "、" },
+        { "key": "R", "keyCode": 46, "symbol": "？" },
+        { "key": "T", "keyCode": 48, "symbol": "！" },
+        { "key": "A", "keyCode": 29, "symbol": "；" },
+        { "key": "S", "keyCode": 47, "symbol": "：" },
+        { "key": "D", "keyCode": 32, "symbol": "“" },
+        { "key": "F", "keyCode": 34, "symbol": "”" },
+        { "key": "G", "keyCode": 35, "symbol": "……" },
+        { "key": "Z", "keyCode": 54, "symbol": "——" },
+        { "key": "X", "keyCode": 52, "symbol": "·" },
+        { "key": "C", "keyCode": 31, "symbol": "～" },
+        { "key": "V", "keyCode": 50, "symbol": "￥" },
+        { "key": "B", "keyCode": 30, "symbol": "％" }
+      ]
+    },
+    {
+      "category": "括号",
+      "items": [
+        { "key": "Q", "keyCode": 45, "symbol": "（" },
+        { "key": "W", "keyCode": 51, "symbol": "）" },
+        { "key": "E", "keyCode": 33, "symbol": "【" },
+        { "key": "R", "keyCode": 46, "symbol": "】" },
+        { "key": "T", "keyCode": 48, "symbol": "《" },
+        { "key": "A", "keyCode": 29, "symbol": "》" },
+        { "key": "S", "keyCode": 47, "symbol": "「" },
+        { "key": "D", "keyCode": 32, "symbol": "」" },
+        { "key": "F", "keyCode": 34, "symbol": "『" },
+        { "key": "G", "keyCode": 35, "symbol": "』" },
+        { "key": "Z", "keyCode": 54, "symbol": "〈" },
+        { "key": "X", "keyCode": 52, "symbol": "〉" },
+        { "key": "C", "keyCode": 31, "symbol": "〔" },
+        { "key": "V", "keyCode": 50, "symbol": "〕" },
+        { "key": "B", "keyCode": 30, "symbol": "｛｝" }
+      ]
+    },
+    {
+      "category": "数学",
+      "items": [
+        { "key": "Q", "keyCode": 45, "symbol": "+" },
+        { "key": "W", "keyCode": 51, "symbol": "−" },
+        { "key": "E", "keyCode": 33, "symbol": "×" },
+        { "key": "R", "keyCode": 46, "symbol": "÷" },
+        { "key": "T", "keyCode": 48, "symbol": "=" },
+        { "key": "A", "keyCode": 29, "symbol": "≠" },
+        { "key": "S", "keyCode": 47, "symbol": "≈" },
+        { "key": "D", "keyCode": 32, "symbol": "≤" },
+        { "key": "F", "keyCode": 34, "symbol": "≥" },
+        { "key": "G", "keyCode": 35, "symbol": "±" },
+        { "key": "Z", "keyCode": 54, "symbol": "°" },
+        { "key": "X", "keyCode": 52, "symbol": "℃" },
+        { "key": "C", "keyCode": 31, "symbol": "‰" },
+        { "key": "V", "keyCode": 50, "symbol": "√" },
+        { "key": "B", "keyCode": 30, "symbol": "∞" }
+      ]
+    },
+    {
+      "category": "特殊",
+      "items": [
+        { "key": "Q", "keyCode": 45, "symbol": "@" },
+        { "key": "W", "keyCode": 51, "symbol": "#" },
+        { "key": "E", "keyCode": 33, "symbol": "$" },
+        { "key": "R", "keyCode": 46, "symbol": "&" },
+        { "key": "T", "keyCode": 48, "symbol": "*" },
+        { "key": "A", "keyCode": 29, "symbol": "/" },
+        { "key": "S", "keyCode": 47, "symbol": "\\" },
+        { "key": "D", "keyCode": 32, "symbol": "|" },
+        { "key": "F", "keyCode": 34, "symbol": "_" },
+        { "key": "G", "keyCode": 35, "symbol": "→" },
+        { "key": "Z", "keyCode": 54, "symbol": "←" },
+        { "key": "X", "keyCode": 52, "symbol": "↑" },
+        { "key": "C", "keyCode": 31, "symbol": "↓" },
+        { "key": "V", "keyCode": 50, "symbol": "✓" },
+        { "key": "B", "keyCode": 30, "symbol": "★" }
+      ]
+    }
+  ],
+  "en": [
+    {
+      "category": "Common",
+      "items": [
+        { "key": "Q", "keyCode": 45, "symbol": "," },
+        { "key": "W", "keyCode": 51, "symbol": "." },
+        { "key": "E", "keyCode": 33, "symbol": "?" },
+        { "key": "R", "keyCode": 46, "symbol": "!" },
+        { "key": "T", "keyCode": 48, "symbol": ":" },
+        { "key": "A", "keyCode": 29, "symbol": ";" },
+        { "key": "S", "keyCode": 47, "symbol": "'" },
+        { "key": "D", "keyCode": 32, "symbol": "\"" },
+        { "key": "F", "keyCode": 34, "symbol": "-" },
+        { "key": "G", "keyCode": 35, "symbol": "_" },
+        { "key": "Z", "keyCode": 54, "symbol": "/" },
+        { "key": "X", "keyCode": 52, "symbol": "\\" },
+        { "key": "C", "keyCode": 31, "symbol": "@" },
+        { "key": "V", "keyCode": 50, "symbol": "#" },
+        { "key": "B", "keyCode": 30, "symbol": "$" }
+      ]
+    },
+    {
+      "category": "Brackets",
+      "items": [
+        { "key": "Q", "keyCode": 45, "symbol": "(" },
+        { "key": "W", "keyCode": 51, "symbol": ")" },
+        { "key": "E", "keyCode": 33, "symbol": "[" },
+        { "key": "R", "keyCode": 46, "symbol": "]" },
+        { "key": "T", "keyCode": 48, "symbol": "{" },
+        { "key": "A", "keyCode": 29, "symbol": "}" },
+        { "key": "S", "keyCode": 47, "symbol": "<" },
+        { "key": "D", "keyCode": 32, "symbol": ">" },
+        { "key": "F", "keyCode": 34, "symbol": "`" },
+        { "key": "G", "keyCode": 35, "symbol": "~" },
+        { "key": "Z", "keyCode": 54, "symbol": "|" },
+        { "key": "X", "keyCode": 52, "symbol": "^" },
+        { "key": "C", "keyCode": 31, "symbol": "&" },
+        { "key": "V", "keyCode": 50, "symbol": "%" },
+        { "key": "B", "keyCode": 30, "symbol": "*" }
+      ]
+    },
+    {
+      "category": "Math",
+      "items": [
+        { "key": "Q", "keyCode": 45, "symbol": "+" },
+        { "key": "W", "keyCode": 51, "symbol": "-" },
+        { "key": "E", "keyCode": 33, "symbol": "*" },
+        { "key": "R", "keyCode": 46, "symbol": "/" },
+        { "key": "T", "keyCode": 48, "symbol": "=" },
+        { "key": "A", "keyCode": 29, "symbol": "!=" },
+        { "key": "S", "keyCode": 47, "symbol": "<=" },
+        { "key": "D", "keyCode": 32, "symbol": ">=" },
+        { "key": "F", "keyCode": 34, "symbol": "±" },
+        { "key": "G", "keyCode": 35, "symbol": "×" },
+        { "key": "Z", "keyCode": 54, "symbol": "÷" },
+        { "key": "X", "keyCode": 52, "symbol": "°" },
+        { "key": "C", "keyCode": 31, "symbol": "√" },
+        { "key": "V", "keyCode": 50, "symbol": "∞" },
+        { "key": "B", "keyCode": 30, "symbol": "≈" }
+      ]
+    },
+    {
+      "category": "Special",
+      "items": [
+        { "key": "Q", "keyCode": 45, "symbol": "€" },
+        { "key": "W", "keyCode": 51, "symbol": "£" },
+        { "key": "E", "keyCode": 33, "symbol": "¥" },
+        { "key": "R", "keyCode": 46, "symbol": "©" },
+        { "key": "T", "keyCode": 48, "symbol": "®" },
+        { "key": "A", "keyCode": 29, "symbol": "™" },
+        { "key": "S", "keyCode": 47, "symbol": "§" },
+        { "key": "D", "keyCode": 32, "symbol": "¶" },
+        { "key": "F", "keyCode": 34, "symbol": "•" },
+        { "key": "G", "keyCode": 35, "symbol": "→" },
+        { "key": "Z", "keyCode": 54, "symbol": "←" },
+        { "key": "X", "keyCode": 52, "symbol": "↑" },
+        { "key": "C", "keyCode": 31, "symbol": "↓" },
+        { "key": "V", "keyCode": 50, "symbol": "✓" },
+        { "key": "B", "keyCode": 30, "symbol": "★" }
+      ]
+    }
+  ]
+}
