@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+
+    <group
+        android:pivotX="256"
+        android:pivotY="256"
+        android:scaleX="0.78"
+        android:scaleY="0.78">
+
+        <!-- Outer subtle frame -->
+        <path
+            android:fillColor="#1A1C20"
+            android:strokeColor="#2D3139"
+            android:strokeWidth="6"
+            android:pathData="M152,48 H360 A104,104 0 0 1 464,152 V360 A104,104 0 0 1 360,464 H152 A104,104 0 0 1 48,360 V152 A104,104 0 0 1 152,48 Z" />
+
+        <!-- Row 1 keys -->
+        <path
+            android:fillColor="#2F333C"
+            android:pathData="M102,172 H130 A9,9 0 0 1 139,181 V211 A9,9 0 0 1 130,220 H102 A9,9 0 0 1 93,211 V181 A9,9 0 0 1 102,172 Z M158,172 H186 A9,9 0 0 1 195,181 V211 A9,9 0 0 1 186,220 H158 A9,9 0 0 1 149,211 V181 A9,9 0 0 1 158,172 Z M214,172 H242 A9,9 0 0 1 251,181 V211 A9,9 0 0 1 242,220 H214 A9,9 0 0 1 205,211 V181 A9,9 0 0 1 214,172 Z M270,172 H298 A9,9 0 0 1 307,181 V211 A9,9 0 0 1 298,220 H270 A9,9 0 0 1 261,211 V181 A9,9 0 0 1 270,172 Z M326,172 H354 A9,9 0 0 1 363,181 V211 A9,9 0 0 1 354,220 H326 A9,9 0 0 1 317,211 V181 A9,9 0 0 1 326,172 Z M382,172 H410 A9,9 0 0 1 419,181 V211 A9,9 0 0 1 410,220 H382 A9,9 0 0 1 373,211 V181 A9,9 0 0 1 382,172 Z" />
+
+        <!-- Row 2 keys -->
+        <path
+            android:fillColor="#2F333C"
+            android:pathData="M130,232 H158 A9,9 0 0 1 167,241 V271 A9,9 0 0 1 158,280 H130 A9,9 0 0 1 121,271 V241 A9,9 0 0 1 130,232 Z M186,232 H214 A9,9 0 0 1 223,241 V271 A9,9 0 0 1 214,280 H186 A9,9 0 0 1 177,271 V241 A9,9 0 0 1 186,232 Z M242,232 H270 A9,9 0 0 1 279,241 V271 A9,9 0 0 1 270,280 H242 A9,9 0 0 1 233,271 V241 A9,9 0 0 1 242,232 Z M298,232 H326 A9,9 0 0 1 335,241 V271 A9,9 0 0 1 326,280 H298 A9,9 0 0 1 289,271 V241 A9,9 0 0 1 298,232 Z M354,232 H382 A9,9 0 0 1 391,241 V271 A9,9 0 0 1 382,280 H354 A9,9 0 0 1 345,271 V241 A9,9 0 0 1 354,232 Z" />
+
+        <!-- Row 3 highlighted Alt key -->
+        <path
+            android:fillColor="#0B5F75"
+            android:strokeColor="#00B8D4"
+            android:strokeWidth="4"
+            android:pathData="M130,292 H158 A9,9 0 0 1 167,301 V331 A9,9 0 0 1 158,340 H130 A9,9 0 0 1 121,331 V301 A9,9 0 0 1 130,292 Z" />
+
+        <!-- Row 3 spacebar and right key -->
+        <path
+            android:fillColor="#2F333C"
+            android:pathData="M186,292 H326 A9,9 0 0 1 335,301 V331 A9,9 0 0 1 326,340 H186 A9,9 0 0 1 177,331 V301 A9,9 0 0 1 186,292 Z M354,292 H382 A9,9 0 0 1 391,301 V331 A9,9 0 0 1 382,340 H354 A9,9 0 0 1 345,331 V301 A9,9 0 0 1 354,292 Z" />
+
+    </group>
+</vector>
