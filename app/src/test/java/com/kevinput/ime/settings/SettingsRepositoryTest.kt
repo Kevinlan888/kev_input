@@ -30,7 +30,7 @@ class SettingsRepositoryTest {
         val settings = repo.settingsFlow.first()
 
         assertEquals("double_pinyin_flypy", settings.schemaId)
-        assertEquals(7, settings.quickSelectCount)
+        assertEquals(9, settings.quickSelectCount)
         assertFalse(settings.useEnglishPunctuationInZh)
         assertEquals(ToggleShortcut.SHIFT_SPACE, settings.toggleShortcut)
         assertEquals(300, settings.altDoubleTapThresholdMs)

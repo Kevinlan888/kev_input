@@ -482,13 +482,12 @@ class BlackBerryImeService : InputMethodService() {
 
         if (deltaPages > 0) {
             val lastComplete = lm?.findLastCompletelyVisibleItemPosition() ?: -1
-            val visibleNext = if (lastComplete >= currentPageStartOffset) {
-                lastComplete + 1
+            val maxOffset = currentPageStartOffset + (pageSize - 1).coerceAtLeast(1)
+            val targetOffset = if (lastComplete > currentPageStartOffset) {
+                minOf(lastComplete, maxOffset)
             } else {
-                currentPageStartOffset + (pageSize - 1).coerceAtLeast(1)
+                currentPageStartOffset + 1
             }
-            val maxStep = currentPageStartOffset + pageSize
-            val targetOffset = minOf(visibleNext, maxStep)
 
             if (targetOffset + pageSize >= currentRimeState.candidates.size) {
                 loadMoreCandidatesIfAvailable()

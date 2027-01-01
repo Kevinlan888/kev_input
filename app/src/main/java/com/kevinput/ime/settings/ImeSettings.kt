@@ -28,7 +28,7 @@ data class ImeSettings(
 
         const val MIN_QUICK_SELECT_COUNT = 5
         const val MAX_QUICK_SELECT_COUNT = 9
-        const val DEFAULT_QUICK_SELECT_COUNT = 7
+        const val DEFAULT_QUICK_SELECT_COUNT = 9
 
         const val MIN_ALT_DOUBLE_TAP_MS = 200
         const val MAX_ALT_DOUBLE_TAP_MS = 500
