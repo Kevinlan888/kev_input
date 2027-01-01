@@ -3,6 +3,8 @@ package com.kevinput.ime.service
 import android.content.res.Configuration
 import android.graphics.drawable.GradientDrawable
 import android.inputmethodservice.InputMethodService
+import android.os.Handler
+import android.os.Looper
 import android.text.InputType
 import android.util.TypedValue
 import android.view.KeyEvent
@@ -17,9 +19,12 @@ import androidx.recyclerview.widget.RecyclerView
 import com.kevinput.ime.R
 import com.kevinput.ime.input.FieldOverrideType
 import com.kevinput.ime.input.KeyAction
+import com.kevinput.ime.input.KeyCodes
 import com.kevinput.ime.input.KeyInput
 import com.kevinput.ime.input.KeyMapConfig
 import com.kevinput.ime.input.KeyStateMachine
+import com.kevinput.ime.input.LanguageMode
+import com.kevinput.ime.input.LongPressQuickSelectController
 import com.kevinput.ime.input.ModifierLockState
 import com.kevinput.ime.rime.RimeEngine
 import com.kevinput.ime.rime.RimeEngineHolder
@@ -59,6 +64,18 @@ class BlackBerryImeService : InputMethodService() {
     private var isLoadingMoreCandidates: Boolean = false
     private val consumedKeyDowns: MutableSet<Int> = mutableSetOf()
 
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var longPressRunnable: Runnable? = null
+    private val longPressController = LongPressQuickSelectController(
+        onFlushLetter = { letter ->
+            executeAction(KeyAction.SendToRime(letter.code, 0))
+        },
+        onSelectCandidate = { index ->
+            handleCandidateSelected(index)
+            renderStatusBadge()
+        }
+    )
+
     override fun onCreate() {
         super.onCreate()
         settingsRepository = SettingsRepository.from(applicationContext)
@@ -77,6 +94,8 @@ class BlackBerryImeService : InputMethodService() {
     }
 
     override fun onDestroy() {
+        cancelLongPressTimer()
+        longPressController.reset()
         serviceScope.cancel()
         super.onDestroy()
     }
@@ -119,6 +138,8 @@ class BlackBerryImeService : InputMethodService() {
 
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
         super.onStartInput(attribute, restarting)
+        cancelLongPressTimer()
+        longPressController.reset()
         consumedKeyDowns.clear()
         stateMachine.resetTransientModifiers()
         clearRimeComposition()
@@ -129,6 +150,8 @@ class BlackBerryImeService : InputMethodService() {
 
     override fun onFinishInput() {
         super.onFinishInput()
+        cancelLongPressTimer()
+        longPressController.reset()
         consumedKeyDowns.clear()
         stateMachine.resetTransientModifiers()
         clearRimeComposition()
@@ -138,6 +161,8 @@ class BlackBerryImeService : InputMethodService() {
 
     override fun onWindowHidden() {
         super.onWindowHidden()
+        cancelLongPressTimer()
+        longPressController.reset()
         consumedKeyDowns.clear()
         stateMachine.resetTransientModifiers()
     }
@@ -151,6 +176,22 @@ class BlackBerryImeService : InputMethodService() {
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
         KeyEventLogger.logIfEnabled(currentSettings.debugKeyEvent, "DOWN", keyCode, event)
         if (event == null) return super.onKeyDown(keyCode, event)
+
+        if (longPressController.isConsumedAfterLongPress(keyCode)) {
+            return true
+        }
+        if (event.repeatCount > 0 && longPressController.onRepeatWhilePending(keyCode)) {
+            return true
+        }
+        if (longPressController.hasPending() && !longPressController.isPendingKey(keyCode)) {
+            cancelLongPressTimer()
+            longPressController.flushPendingForRollover(keyCode)
+        }
+
+        if (event.repeatCount == 0 && tryStartLongPressQuickSelect(keyCode, event)) {
+            consumedKeyDowns.add(keyCode)
+            return true
+        }
 
         val input = KeyInput(
             keyCode = keyCode,
@@ -173,6 +214,14 @@ class BlackBerryImeService : InputMethodService() {
         KeyEventLogger.logIfEnabled(currentSettings.debugKeyEvent, "UP", keyCode, event)
         if (event == null) return super.onKeyUp(keyCode, event)
 
+        if (longPressController.isPendingKey(keyCode)) {
+            cancelLongPressTimer()
+        }
+        if (longPressController.onKeyUp(keyCode)) {
+            consumedKeyDowns.remove(keyCode)
+            return true
+        }
+
         val wasConsumedOnDown = consumedKeyDowns.remove(keyCode)
         val input = KeyInput(
             keyCode = keyCode,
@@ -185,6 +234,38 @@ class BlackBerryImeService : InputMethodService() {
         )
         val consumedByStateMachine = executeAction(stateMachine.onKeyUp(input))
         return consumedByStateMachine || wasConsumedOnDown || super.onKeyUp(keyCode, event)
+    }
+
+    private fun tryStartLongPressQuickSelect(keyCode: Int, event: KeyEvent): Boolean {
+        val badge = stateMachine.currentBadgeState()
+        if (badge.language != LanguageMode.ZH || badge.altState != ModifierLockState.OFF) return false
+        if (event.isAltPressed || event.isShiftPressed || event.isCtrlPressed) return false
+        if (!rimeEngine.hasPreedit() || currentRimeState.candidates.isEmpty()) return false
+
+        val letter = KeyCodes.toLowerAsciiLetter(keyCode) ?: return false
+        val mapped = KeyMapConfig.mergedMap(currentSettings.customAltKeyMap)[keyCode] ?: return false
+        if (mapped.length != 1 || mapped[0] !in '1'..'9') return false
+
+        val digit = mapped[0] - '0'
+        val candidateIndex = digit - 1
+        if (digit > currentSettings.quickSelectCount || candidateIndex !in currentRimeState.candidates.indices) {
+            return false
+        }
+
+        cancelLongPressTimer()
+        if (!longPressController.tryStartPending(keyCode, letter, candidateIndex)) return false
+        val runnable = Runnable {
+            longPressRunnable = null
+            longPressController.onLongPressTimeout(keyCode)
+        }
+        longPressRunnable = runnable
+        mainHandler.postDelayed(runnable, LONG_PRESS_SELECT_MS)
+        return true
+    }
+
+    private fun cancelLongPressTimer() {
+        longPressRunnable?.let { mainHandler.removeCallbacks(it) }
+        longPressRunnable = null
     }
 
     private fun executeAction(action: KeyAction): Boolean {
@@ -431,5 +512,9 @@ class BlackBerryImeService : InputMethodService() {
             }
         }
         return FieldOverrideType.NONE
+    }
+
+    companion object {
+        private const val LONG_PRESS_SELECT_MS = 250L
     }
 }
