@@ -78,6 +78,12 @@ jbyteArray stdStringToUtf8Bytes(JNIEnv* env, const std::string& str) {
 
 extern "C" {
 
+// Define our own JNI_OnLoad so ART resolves it here instead of falling through
+// to the prebuilt librime_jni.so's JNI_OnLoad (which expects Trime's Java classes).
+JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* /* vm */, void* /* reserved */) {
+    return JNI_VERSION_1_6;
+}
+
 JNIEXPORT jboolean JNICALL
 Java_com_kevinput_ime_rime_NativeRimeWrapper_nativeStartup(
         JNIEnv* env,
