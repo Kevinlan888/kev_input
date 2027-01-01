@@ -6,6 +6,7 @@ import android.inputmethodservice.InputMethodService
 import android.os.Handler
 import android.os.Looper
 import android.text.InputType
+import android.text.TextPaint
 import android.util.TypedValue
 import android.view.KeyEvent
 import android.view.View
@@ -64,18 +65,15 @@ class BlackBerryImeService : InputMethodService() {
     private var rootBar: LinearLayout? = null
     private var badgeView: TextView? = null
     private var preeditView: TextView? = null
-    private var candidatePageContainer: LinearLayout? = null
     private var candidatePageView: TextView? = null
-    private var pagePrevButton: TextView? = null
-    private var pageNextButton: TextView? = null
     private var dividerView: View? = null
     private var candidateRecyclerView: RecyclerView? = null
     private var candidateAdapter: CandidateAdapter? = null
 
     private var currentRimeState: RimeState = RimeState()
+    private val paginator = CandidatePaginator()
     private var selectedCandidateIndex: Int = 0
-    private var currentPageStartOffset: Int = 0
-    private val pageStartHistory: MutableList<Int> = mutableListOf(0)
+    private var lastMeasuredRvWidth: Int = 0
     private var currentCandidateLimit: Int = RimeEngine.DEFAULT_CANDIDATE_LIMIT
     private var isLoadingMoreCandidates: Boolean = false
     private val consumedKeyDowns: MutableSet<Int> = mutableSetOf()
@@ -144,14 +142,8 @@ class BlackBerryImeService : InputMethodService() {
         rootBar = view.findViewById(R.id.candidate_bar_root)
         badgeView = view.findViewById(R.id.tv_status_badge)
         preeditView = view.findViewById(R.id.tv_preedit)
-        candidatePageContainer = view.findViewById(R.id.candidate_page_container)
         candidatePageView = view.findViewById(R.id.tv_candidate_page)
-        pagePrevButton = view.findViewById(R.id.btn_page_prev)
-        pageNextButton = view.findViewById(R.id.btn_page_next)
         dividerView = view.findViewById(R.id.view_divider)
-
-        pagePrevButton?.setOnClickListener { pageCandidates(-1) }
-        pageNextButton?.setOnClickListener { pageCandidates(1) }
         candidateRecyclerView = view.findViewById(R.id.rv_candidates)
 
         badgeView?.setOnLongClickListener {
@@ -161,8 +153,7 @@ class BlackBerryImeService : InputMethodService() {
         }
 
         val adapter = CandidateAdapter(
-            onCandidateClick = { index -> handleCandidateSelected(index) },
-            onNeedMoreCandidates = { loadMoreCandidatesIfAvailable() }
+            onCandidateClick = { globalIndex -> handleCandidateSelected(globalIndex) }
         )
         candidateAdapter = adapter
 
@@ -170,6 +161,14 @@ class BlackBerryImeService : InputMethodService() {
             layoutManager = LinearLayoutManager(this@BlackBerryImeService, RecyclerView.HORIZONTAL, false)
             this.adapter = adapter
             itemAnimator = null
+            addOnLayoutChangeListener { v, left, _, right, _, oldLeft, _, oldRight, _ ->
+                val newW = right - left
+                val oldW = oldRight - oldLeft
+                if (newW > 0 && newW != oldW && newW != lastMeasuredRvWidth) {
+                    lastMeasuredRvWidth = newW
+                    v.post { renderCurrentCandidatePage() }
+                }
+            }
         }
 
         applyAppearance(currentSettings)
@@ -320,10 +319,9 @@ class BlackBerryImeService : InputMethodService() {
 
         val letter = KeyCodes.toLowerAsciiLetter(keyCode) ?: return false
 
-        // Long-press P flips to the next candidate page (overlapping last item as first of next page)
+        // Long-press P flips to the next candidate page
         if (keyCode == KeyCodes.KEYCODE_P) {
-            val pageStep = (currentSettings.quickSelectCount - 1).coerceAtLeast(1)
-            val hasNextPage = (currentPageStartOffset + pageStep) < currentRimeState.candidates.size ||
+            val hasNextPage = (paginator.currentStartIndex + paginator.currentPageSize) < currentRimeState.candidates.size ||
                 currentRimeState.hasMoreCandidates
             if (!hasNextPage) return false
             cancelLongPressTimer()
@@ -338,8 +336,8 @@ class BlackBerryImeService : InputMethodService() {
         }
 
         val localIndex = TOP_ROW_QUICK_SELECT_KEYCODES.indexOf(keyCode)
-        if (localIndex < 0 || localIndex >= currentSettings.quickSelectCount) return false
-        val globalIndex = currentPageStartOffset + localIndex
+        if (localIndex < 0 || localIndex >= paginator.currentPageSize) return false
+        val globalIndex = paginator.currentStartIndex + localIndex
         if (globalIndex !in currentRimeState.candidates.indices) {
             return false
         }
@@ -421,7 +419,9 @@ class BlackBerryImeService : InputMethodService() {
                 true
             }
             is KeyAction.SelectCandidate -> {
-                handleCandidateSelected(currentPageStartOffset + action.index)
+                if (action.index in 0 until paginator.currentPageSize) {
+                    handleCandidateSelected(paginator.currentStartIndex + action.index)
+                }
                 renderStatusBadge()
                 true
             }
@@ -477,69 +477,48 @@ class BlackBerryImeService : InputMethodService() {
 
     private fun pageCandidates(deltaPages: Int) {
         if (currentRimeState.candidates.isEmpty()) return
-        val pageSize = currentSettings.quickSelectCount
-        val lm = candidateRecyclerView?.layoutManager as? LinearLayoutManager
-
         if (deltaPages > 0) {
-            val lastComplete = lm?.findLastCompletelyVisibleItemPosition() ?: -1
-            val maxOffset = currentPageStartOffset + (pageSize - 1).coerceAtLeast(1)
-            val targetOffset = if (lastComplete > currentPageStartOffset) {
-                minOf(lastComplete, maxOffset)
-            } else {
-                currentPageStartOffset + 1
+            preloadCandidatesIfNeeded()
+            if (paginator.nextPage(currentRimeState.candidates.size)) {
+                selectedCandidateIndex = paginator.currentStartIndex
+                renderCurrentCandidatePage()
             }
-
-            if (targetOffset + pageSize >= currentRimeState.candidates.size) {
-                loadMoreCandidatesIfAvailable()
-            }
-            if (targetOffset >= currentRimeState.candidates.size) return
-
-            pageStartHistory.add(targetOffset)
-            currentPageStartOffset = targetOffset
-            selectedCandidateIndex = targetOffset
-            candidateAdapter?.setPageAndSelection(currentPageStartOffset, selectedCandidateIndex)
-            lm?.scrollToPositionWithOffset(currentPageStartOffset, 0)
-            renderCandidatePageIndicator()
         } else if (deltaPages < 0) {
-            if (pageStartHistory.size <= 1) return
-            pageStartHistory.removeAt(pageStartHistory.lastIndex)
-            val prevOffset = pageStartHistory.last()
-            currentPageStartOffset = prevOffset
-            selectedCandidateIndex = prevOffset
-            candidateAdapter?.setPageAndSelection(currentPageStartOffset, selectedCandidateIndex)
-            lm?.scrollToPositionWithOffset(currentPageStartOffset, 0)
-            renderCandidatePageIndicator()
+            if (paginator.prevPage()) {
+                selectedCandidateIndex = paginator.currentStartIndex
+                renderCurrentCandidatePage()
+            }
         }
     }
 
     private fun moveCandidateSelection(delta: Int) {
         if (currentRimeState.candidates.isEmpty()) return
-        if (delta > 0 && selectedCandidateIndex >= currentRimeState.candidates.size - 5) {
-            loadMoreCandidatesIfAvailable()
-        }
+        if (delta > 0) preloadCandidatesIfNeeded()
         val maxIdx = currentRimeState.candidates.lastIndex
         val nextIdx = (selectedCandidateIndex + delta).coerceIn(0, maxIdx)
-        if (nextIdx != selectedCandidateIndex) {
+        if (nextIdx == selectedCandidateIndex) return
+
+        val pageEnd = paginator.currentStartIndex + paginator.currentPageSize
+        if (nextIdx >= pageEnd) {
+            if (paginator.nextPage(currentRimeState.candidates.size)) {
+                selectedCandidateIndex = paginator.currentStartIndex
+                renderCurrentCandidatePage()
+            }
+        } else if (nextIdx < paginator.currentStartIndex) {
+            if (paginator.prevPage()) {
+                selectedCandidateIndex = nextIdx
+                renderCurrentCandidatePage()
+            }
+        } else {
             selectedCandidateIndex = nextIdx
-            val pageSize = currentSettings.quickSelectCount
-            val pageStep = (pageSize - 1).coerceAtLeast(1)
-            val newPageOffset = when {
-                selectedCandidateIndex >= currentPageStartOffset + pageSize ->
-                    currentPageStartOffset + pageStep
-                selectedCandidateIndex < currentPageStartOffset ->
-                    (currentPageStartOffset - pageStep).coerceAtLeast(0)
-                else -> currentPageStartOffset
-            }
-            if (newPageOffset != currentPageStartOffset) {
-                currentPageStartOffset = newPageOffset
-                candidateAdapter?.setPageAndSelection(currentPageStartOffset, selectedCandidateIndex)
-                (candidateRecyclerView?.layoutManager as? LinearLayoutManager)
-                    ?.scrollToPositionWithOffset(currentPageStartOffset, 0)
-                renderCandidatePageIndicator()
-            } else {
-                candidateAdapter?.setSelectedIndex(selectedCandidateIndex)
-                candidateRecyclerView?.smoothScrollToPosition(selectedCandidateIndex)
-            }
+            candidateAdapter?.setSelectedIndex(selectedCandidateIndex)
+        }
+    }
+
+    private fun preloadCandidatesIfNeeded() {
+        val remaining = currentRimeState.candidates.size - (paginator.currentStartIndex + paginator.currentPageSize)
+        if (remaining <= currentSettings.quickSelectCount && currentRimeState.hasMoreCandidates) {
+            loadMoreCandidatesIfAvailable()
         }
     }
 
@@ -565,11 +544,6 @@ class BlackBerryImeService : InputMethodService() {
             currentRimeState = currentRimeState.copy(
                 candidates = items,
                 hasMoreCandidates = hasMore
-            )
-            candidateAdapter?.appendCandidates(
-                items,
-                currentSettings.quickSelectCount,
-                currentSettings.longPressLetterSelect
             )
         } finally {
             isLoadingMoreCandidates = false
@@ -601,14 +575,7 @@ class BlackBerryImeService : InputMethodService() {
 
         applyAppearance(settings)
         renderStatusBadge()
-        candidateAdapter?.submitCandidates(
-            currentRimeState.candidates,
-            settings.quickSelectCount,
-            selectedCandidateIndex,
-            settings.longPressLetterSelect,
-            currentPageStartOffset
-        )
-        renderCandidatePageIndicator()
+        renderCurrentCandidatePage()
     }
 
     private fun applyAppearance(settings: ImeSettings) {
@@ -659,10 +626,8 @@ class BlackBerryImeService : InputMethodService() {
             this,
             if (dark) R.color.badge_text_normal_dark else R.color.badge_text_normal_light
         )
-        (candidatePageContainer?.background?.mutate() as? GradientDrawable)?.setColor(pillBgColor)
+        (candidatePageView?.background?.mutate() as? GradientDrawable)?.setColor(pillBgColor)
         candidatePageView?.setTextColor(pillTextColor)
-        pagePrevButton?.setTextColor(pillTextColor)
-        pageNextButton?.setTextColor(pillTextColor)
         candidateAdapter?.updateAppearance(
             fontSizeSp = settings.candidateFontSizeSp.toFloat(),
             textColor = candidateColor,
@@ -701,45 +666,79 @@ class BlackBerryImeService : InputMethodService() {
     private fun renderRimeState(state: RimeState) {
         currentRimeState = state
         selectedCandidateIndex = 0
-        currentPageStartOffset = 0
-        pageStartHistory.clear()
-        pageStartHistory.add(0)
+        paginator.reset()
         preeditView?.text = state.preedit
-        candidateAdapter?.submitCandidates(
-            state.candidates,
-            currentSettings.quickSelectCount,
-            selectedCandidateIndex,
-            currentSettings.longPressLetterSelect,
-            currentPageStartOffset
-        )
-        if (state.candidates.isNotEmpty()) {
-            candidateRecyclerView?.scrollToPosition(0)
+        renderCurrentCandidatePage()
+    }
+
+    private fun renderCurrentCandidatePage() {
+        val candidates = currentRimeState.candidates
+        if (candidates.isEmpty()) {
+            paginator.reset()
+            candidateAdapter?.submitPage(
+                CandidatePageSlice(0, emptyList(), 0f),
+                0,
+                currentSettings.longPressLetterSelect
+            )
+            renderCandidatePageIndicator()
+            return
         }
+
+        val rv = candidateRecyclerView
+        if (rv != null && rv.width == 0) {
+            rv.post { renderCurrentCandidatePage() }
+        }
+
+        val dm = resources.displayMetrics
+        val rvWidth = rv?.width?.takeIf { it > 0 } ?: dm.widthPixels
+        lastMeasuredRvWidth = rvWidth
+        val horizontalInsets = (rv?.paddingStart ?: 0) + (rv?.paddingEnd ?: 0)
+        val availableWidth = (rvWidth - horizontalInsets).toFloat().coerceAtLeast(100f)
+
+        val paint = TextPaint().apply {
+            textSize = TypedValue.applyDimension(
+                TypedValue.COMPLEX_UNIT_SP,
+                currentSettings.candidateFontSizeSp.toFloat(),
+                dm
+            )
+        }
+        // Item outer padding (5dp*2) + selected pill inner padding (6dp*2) = 22dp
+        val itemExtraPx = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 22f, dm)
+
+        val slice = paginator.computePage(
+            candidates = candidates,
+            availableWidthPx = availableWidth,
+            maxPerPage = currentSettings.quickSelectCount,
+            itemExtraWidthPx = itemExtraPx,
+            prefixProvider = { localIdx ->
+                CandidateAdapter.prefixFor(localIdx, currentSettings.longPressLetterSelect)
+            },
+            measureTextPx = { text -> paint.measureText(text) }
+        )
+
+        candidateAdapter?.submitPage(
+            slice = slice,
+            selectedGlobalIndex = selectedCandidateIndex,
+            useTopRowLetterLabels = currentSettings.longPressLetterSelect
+        )
+        preloadCandidatesIfNeeded()
         renderCandidatePageIndicator()
     }
 
     private fun renderCandidatePageIndicator() {
-        val container = candidatePageContainer ?: return
         val pageView = candidatePageView ?: return
         val total = currentRimeState.candidates.size
-        if (total == 0) {
-            container.visibility = View.GONE
+        if (total == 0 || paginator.currentPageSize == 0) {
+            pageView.visibility = View.GONE
             return
         }
-        val lm = candidateRecyclerView?.layoutManager as? LinearLayoutManager
-        val lastComplete = lm?.findLastCompletelyVisibleItemPosition() ?: -1
-        val visibleCount = if (lastComplete >= currentPageStartOffset) {
-            (lastComplete - currentPageStartOffset + 1).coerceIn(1, currentSettings.quickSelectCount)
-        } else {
-            currentSettings.quickSelectCount
-        }
-        val currentPage = pageStartHistory.size
-        val remaining = (total - (currentPageStartOffset + visibleCount)).coerceAtLeast(0)
-        val remainingPages = if (remaining == 0) 0 else ((remaining - 1) / visibleCount) + 1
+        val currentPage = paginator.currentPageNumber()
+        val remaining = (total - (paginator.currentStartIndex + paginator.currentPageSize)).coerceAtLeast(0)
+        val remainingPages = if (remaining == 0) 0 else ((remaining - 1) / paginator.currentPageSize) + 1
         val totalPages = currentPage + remainingPages
         val suffix = if (currentRimeState.hasMoreCandidates) "+" else ""
         pageView.text = "$currentPage/$totalPages$suffix"
-        container.visibility = View.VISIBLE
+        pageView.visibility = View.VISIBLE
     }
 
     private fun isDarkTheme(mode: ThemeMode): Boolean = when (mode) {

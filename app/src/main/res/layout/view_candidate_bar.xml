@@ -6,7 +6,7 @@
     android:background="@color/bar_bg_dark"
     android:orientation="vertical">
 
-    <!-- Row 1: Status badge + Pinyin preedit -->
+    <!-- Row 1: Fixed status badge + Pinyin preedit + compact page indicator (no < > arrows) -->
     <LinearLayout
         android:id="@+id/row_preedit"
         android:layout_width="match_parent"
@@ -43,52 +43,21 @@
             android:textSize="14sp"
             android:textStyle="bold" />
 
-        <LinearLayout
-            android:id="@+id/candidate_page_container"
+        <TextView
+            android:id="@+id/tv_candidate_page"
             android:layout_width="wrap_content"
-            android:layout_height="22dp"
+            android:layout_height="20dp"
             android:layout_marginStart="6dp"
             android:background="@drawable/bg_badge_pill"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingStart="4dp"
-            android:paddingEnd="4dp"
-            android:visibility="gone">
-
-            <TextView
-                android:id="@+id/btn_page_prev"
-                android:layout_width="20dp"
-                android:layout_height="match_parent"
-                android:gravity="center"
-                android:text="‹"
-                android:textColor="@color/badge_text_normal_dark"
-                android:textSize="14sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/tv_candidate_page"
-                android:layout_width="wrap_content"
-                android:layout_height="match_parent"
-                android:gravity="center"
-                android:paddingStart="3dp"
-                android:paddingEnd="3dp"
-                android:singleLine="true"
-                android:text="1/1"
-                android:textColor="@color/badge_text_normal_dark"
-                android:textSize="11sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/btn_page_next"
-                android:layout_width="20dp"
-                android:layout_height="match_parent"
-                android:gravity="center"
-                android:text="›"
-                android:textColor="@color/badge_text_normal_dark"
-                android:textSize="14sp"
-                android:textStyle="bold" />
-
-        </LinearLayout>
+            android:gravity="center"
+            android:paddingStart="7dp"
+            android:paddingEnd="7dp"
+            android:singleLine="true"
+            android:text="1/1"
+            android:textColor="@color/badge_text_normal_dark"
+            android:textSize="11sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
 
     </LinearLayout>
 
@@ -98,12 +67,12 @@
         android:layout_height="1dp"
         android:background="@color/divider_dark" />
 
-    <!-- Row 2: Full-width horizontal candidate list -->
+    <!-- Row 2: Full-width single-page candidate container (no < > buttons, zero right-edge clipping) -->
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/rv_candidates"
         android:layout_width="match_parent"
         android:layout_height="44dp"
-        android:clipToPadding="false"
+        android:nestedScrollingEnabled="false"
         android:overScrollMode="never"
         android:paddingStart="4dp"
         android:paddingEnd="4dp"

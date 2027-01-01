@@ -12,69 +12,45 @@ import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
 import com.kevinput.ime.R
 
+/**
+ * Renders ONLY the exact [CandidatePageSlice] computed by [CandidatePaginator].
+ * Each page re-numbers from Q./1., caps ultra-long words at [maxItemWidthPx] with END ellipsis,
+ * and guarantees zero half-cut candidates on the right edge.
+ */
 class CandidateAdapter(
-    private val onCandidateClick: (Int) -> Unit,
-    private val onNeedMoreCandidates: () -> Unit
+    private val onCandidateClick: (Int) -> Unit
 ) : RecyclerView.Adapter<CandidateAdapter.ViewHolder>() {
 
-    private var candidates: List<String> = emptyList()
-    private var quickSelectCount: Int = 7
-    private var pageStartOffset: Int = 0
+    private var pageItems: List<String> = emptyList()
+    private var pageStartIndex: Int = 0
+    private var maxItemWidthPx: Int = Int.MAX_VALUE
     private var useTopRowLetterLabels: Boolean = true
-    private var selectedIndex: Int = 0
+    private var selectedGlobalIndex: Int = 0
     private var fontSizeSp: Float = 20f
     private var textColor: Int = Color.WHITE
     private var indexColor: Int = Color.LTGRAY
 
-    fun submitCandidates(
-        items: List<String>,
-        quickSelectCount: Int,
-        selectedIndex: Int = 0,
-        useTopRowLetterLabels: Boolean = this.useTopRowLetterLabels,
-        pageStartOffset: Int = 0
+    fun submitPage(
+        slice: CandidatePageSlice,
+        selectedGlobalIndex: Int,
+        useTopRowLetterLabels: Boolean
     ) {
-        this.candidates = items
-        this.quickSelectCount = quickSelectCount
-        this.pageStartOffset = pageStartOffset.coerceAtLeast(0)
+        this.pageItems = slice.items
+        this.pageStartIndex = slice.startIndex
+        this.maxItemWidthPx = slice.maxItemWidthPx.toInt().coerceAtLeast(1)
+        this.selectedGlobalIndex = selectedGlobalIndex
         this.useTopRowLetterLabels = useTopRowLetterLabels
-        this.selectedIndex = if (items.isEmpty()) 0 else selectedIndex.coerceIn(0, items.lastIndex)
         notifyDataSetChanged()
     }
 
-    fun setPageAndSelection(newPageStartOffset: Int, newSelectedIndex: Int) {
-        if (candidates.isEmpty()) return
-        val clampedOffset = newPageStartOffset.coerceIn(0, candidates.lastIndex)
-        val clampedSel = newSelectedIndex.coerceIn(0, candidates.lastIndex)
-        if (clampedOffset == pageStartOffset && clampedSel == selectedIndex) return
-        pageStartOffset = clampedOffset
-        selectedIndex = clampedSel
-        notifyDataSetChanged()
-    }
-
-    fun appendCandidates(
-        allItems: List<String>,
-        quickSelectCount: Int,
-        useTopRowLetterLabels: Boolean = this.useTopRowLetterLabels
-    ) {
-        val oldSize = this.candidates.size
-        this.candidates = allItems
-        this.quickSelectCount = quickSelectCount
-        this.useTopRowLetterLabels = useTopRowLetterLabels
-        if (allItems.size > oldSize) {
-            notifyItemRangeInserted(oldSize, allItems.size - oldSize)
-        } else {
-            notifyDataSetChanged()
-        }
-    }
-
-    fun setSelectedIndex(newIndex: Int) {
-        if (candidates.isEmpty()) return
-        val clamped = newIndex.coerceIn(0, candidates.lastIndex)
-        if (clamped == selectedIndex) return
-        val previous = selectedIndex
-        selectedIndex = clamped
-        notifyItemChanged(previous)
-        notifyItemChanged(clamped)
+    fun setSelectedIndex(newGlobalIndex: Int) {
+        if (pageItems.isEmpty()) return
+        val prevLocal = selectedGlobalIndex - pageStartIndex
+        val nextLocal = newGlobalIndex - pageStartIndex
+        if (newGlobalIndex == selectedGlobalIndex) return
+        selectedGlobalIndex = newGlobalIndex
+        if (prevLocal in pageItems.indices) notifyItemChanged(prevLocal)
+        if (nextLocal in pageItems.indices) notifyItemChanged(nextLocal)
     }
 
     fun updateAppearance(fontSizeSp: Float, textColor: Int, indexColor: Int) {
@@ -94,55 +70,56 @@ class CandidateAdapter(
     }
 
     override fun onBindViewHolder(holder: ViewHolder, position: Int) {
-        val word = candidates[position]
-        holder.bind(word, position, position == selectedIndex)
-        if (position >= candidates.size - 5 && candidates.isNotEmpty()) {
-            holder.itemView.post { onNeedMoreCandidates() }
-        }
+        val word = pageItems[position]
+        val globalIndex = pageStartIndex + position
+        holder.bind(word, position, globalIndex == selectedGlobalIndex)
     }
 
-    override fun getItemCount(): Int = candidates.size
+    override fun getItemCount(): Int = pageItems.size
 
     inner class ViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
         private val textView: TextView = itemView.findViewById(R.id.tv_candidate_text)
 
-        fun bind(word: String, position: Int, isSelected: Boolean) {
+        fun bind(word: String, localIndex: Int, isSelected: Boolean) {
             textView.setTextSize(TypedValue.COMPLEX_UNIT_SP, fontSizeSp)
+            textView.maxWidth = maxItemWidthPx
+
             val activeTextColor = if (isSelected) Color.WHITE else textColor
             val activeIndexColor = if (isSelected) Color.parseColor("#DBEAFE") else indexColor
             textView.setTextColor(activeTextColor)
 
+            val padH = TypedValue.applyDimension(
+                TypedValue.COMPLEX_UNIT_DIP,
+                if (isSelected) 6f else 3f,
+                itemView.resources.displayMetrics
+            ).toInt()
+            val padV = TypedValue.applyDimension(
+                TypedValue.COMPLEX_UNIT_DIP,
+                2f,
+                itemView.resources.displayMetrics
+            ).toInt()
+
             if (isSelected) {
                 textView.setBackgroundResource(R.drawable.bg_candidate_selected)
-                textView.setPadding(12, 4, 12, 4)
             } else {
                 textView.background = null
-                textView.setPadding(4, 4, 4, 4)
             }
+            textView.setPadding(padH, padV, padH, padV)
 
-            val localIdx = position - pageStartOffset
-            if (localIdx in 0 until quickSelectCount) {
-                val prefix = if (useTopRowLetterLabels && localIdx in TOP_ROW_LABELS.indices) {
-                    "${TOP_ROW_LABELS[localIdx]}."
-                } else {
-                    "${localIdx + 1}."
-                }
-                val ssb = SpannableStringBuilder(prefix).append(word)
-                ssb.setSpan(
-                    ForegroundColorSpan(activeIndexColor),
-                    0,
-                    prefix.length,
-                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-                )
-                textView.text = ssb
-            } else {
-                textView.text = word
-            }
+            val prefix = prefixFor(localIndex, useTopRowLetterLabels)
+            val ssb = SpannableStringBuilder(prefix).append(word)
+            ssb.setSpan(
+                ForegroundColorSpan(activeIndexColor),
+                0,
+                prefix.length,
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+            )
+            textView.text = ssb
 
             itemView.setOnClickListener {
                 val adapterPos = bindingAdapterPosition
                 if (adapterPos != RecyclerView.NO_POSITION) {
-                    onCandidateClick(adapterPos)
+                    onCandidateClick(pageStartIndex + adapterPos)
                 }
             }
         }
@@ -150,5 +127,12 @@ class CandidateAdapter(
 
     companion object {
         val TOP_ROW_LABELS = arrayOf("Q", "W", "E", "R", "T", "Y", "U", "I", "O")
+
+        fun prefixFor(localIndex: Int, useTopRowLetterLabels: Boolean): String =
+            if (useTopRowLetterLabels && localIndex in TOP_ROW_LABELS.indices) {
+                "${TOP_ROW_LABELS[localIndex]}."
+            } else {
+                "${localIndex + 1}."
+            }
     }
 }
