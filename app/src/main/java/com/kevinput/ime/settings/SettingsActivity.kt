@@ -328,7 +328,7 @@ private fun MainSettingsScreen(
             // Section 3: 候选栏外观
             SectionHeader("3. 候选栏外观")
             LabeledSlider(
-                label = "底部候选栏高度",
+                label = "候选词行高度",
                 valueText = "${settings.barHeightDp} dp",
                 value = settings.barHeightDp.toFloat(),
                 range = ImeSettings.MIN_BAR_HEIGHT_DP.toFloat()..ImeSettings.MAX_BAR_HEIGHT_DP.toFloat(),

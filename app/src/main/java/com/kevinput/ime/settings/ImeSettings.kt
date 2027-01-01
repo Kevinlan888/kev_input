@@ -34,11 +34,11 @@ data class ImeSettings(
         const val DEFAULT_ALT_DOUBLE_TAP_MS = 300
 
         const val MIN_BAR_HEIGHT_DP = 36
-        const val MAX_BAR_HEIGHT_DP = 48
-        const val DEFAULT_BAR_HEIGHT_DP = 40
+        const val MAX_BAR_HEIGHT_DP = 56
+        const val DEFAULT_BAR_HEIGHT_DP = 44
 
-        const val MIN_FONT_SIZE_SP = 14
-        const val MAX_FONT_SIZE_SP = 20
-        const val DEFAULT_CANDIDATE_FONT_SIZE_SP = 16
+        const val MIN_FONT_SIZE_SP = 16
+        const val MAX_FONT_SIZE_SP = 26
+        const val DEFAULT_CANDIDATE_FONT_SIZE_SP = 20
     }
 }

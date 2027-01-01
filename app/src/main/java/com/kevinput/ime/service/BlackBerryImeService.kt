@@ -304,16 +304,19 @@ class BlackBerryImeService : InputMethodService() {
 
     private fun applyAppearance(settings: ImeSettings) {
         val bar = rootBar ?: return
+        val candidateRow = candidateRecyclerView
         val heightPx = TypedValue.applyDimension(
             TypedValue.COMPLEX_UNIT_DIP,
             settings.barHeightDp.toFloat(),
             resources.displayMetrics
         ).toInt()
-        bar.layoutParams = (bar.layoutParams ?: LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            heightPx
-        )).apply {
-            height = heightPx
+        if (candidateRow != null) {
+            candidateRow.layoutParams = (candidateRow.layoutParams ?: LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                heightPx
+            )).apply {
+                height = heightPx
+            }
         }
 
         val dark = isDarkTheme(settings.themeMode)
@@ -372,16 +375,7 @@ class BlackBerryImeService : InputMethodService() {
 
     private fun renderRimeState(state: RimeState) {
         currentRimeState = state
-        val preedit = preeditView
-        if (preedit != null) {
-            if (state.preedit.isNotEmpty()) {
-                preedit.text = state.preedit
-                preedit.visibility = View.VISIBLE
-            } else {
-                preedit.text = ""
-                preedit.visibility = View.GONE
-            }
-        }
+        preeditView?.text = state.preedit
         candidateAdapter?.submitCandidates(state.candidates, currentSettings.quickSelectCount)
         if (state.candidates.isNotEmpty()) {
             candidateRecyclerView?.scrollToPosition(0)

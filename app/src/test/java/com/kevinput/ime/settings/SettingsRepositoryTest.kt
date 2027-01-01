@@ -35,8 +35,8 @@ class SettingsRepositoryTest {
         assertEquals(ToggleShortcut.SHIFT_SPACE, settings.toggleShortcut)
         assertEquals(300, settings.altDoubleTapThresholdMs)
         assertTrue(settings.customAltKeyMap.isEmpty())
-        assertEquals(40, settings.barHeightDp)
-        assertEquals(16, settings.candidateFontSizeSp)
+        assertEquals(44, settings.barHeightDp)
+        assertEquals(20, settings.candidateFontSizeSp)
         assertEquals(ThemeMode.SYSTEM, settings.themeMode)
         assertFalse(settings.debugKeyEvent)
     }
@@ -94,7 +94,7 @@ class SettingsRepositoryTest {
         assertEquals(9, settings.quickSelectCount)
         assertEquals(200, settings.altDoubleTapThresholdMs)
         assertEquals(36, settings.barHeightDp)
-        assertEquals(20, settings.candidateFontSizeSp)
+        assertEquals(26, settings.candidateFontSizeSp)
         assertTrue(settings.customAltKeyMap.isEmpty())
         assertEquals(ThemeMode.SYSTEM, settings.themeMode)
     }

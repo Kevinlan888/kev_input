@@ -19,7 +19,7 @@ class CandidateAdapter(
 
     private var candidates: List<String> = emptyList()
     private var quickSelectCount: Int = 7
-    private var fontSizeSp: Float = 16f
+    private var fontSizeSp: Float = 20f
     private var textColor: Int = Color.WHITE
     private var indexColor: Int = Color.LTGRAY
 
