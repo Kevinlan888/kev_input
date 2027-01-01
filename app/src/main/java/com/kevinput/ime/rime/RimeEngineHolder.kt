@@ -10,7 +10,7 @@ import java.io.File
  */
 object RimeEngineHolder {
     private const val ASSET_ROOT = "rime"
-    private const val ASSET_VERSION = "rime-ice-v2"
+    private const val ASSET_VERSION = "rime-ice-v3"
 
     val engine: RimeEngine = RimeEngine()
 

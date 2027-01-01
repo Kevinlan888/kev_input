@@ -17,6 +17,7 @@ data class ImeSettings(
     val schemaId: String = DEFAULT_SCHEMA_ID,
     val quickSelectCount: Int = DEFAULT_QUICK_SELECT_COUNT,
     val useEnglishPunctuationInZh: Boolean = false,
+    val englishCandidatesEnabled: Boolean = true,
     val toggleShortcut: ToggleShortcut = ToggleShortcut.SHIFT_SPACE,
     val altDoubleTapThresholdMs: Int = DEFAULT_ALT_DOUBLE_TAP_MS,
     val longPressLetterSelect: Boolean = true,
@@ -35,6 +36,7 @@ data class ImeSettings(
         const val SCHEMA_JIAJIA = "double_pinyin_jiajia"
         const val SCHEMA_ZIGUANG = "double_pinyin_ziguang"
         const val SCHEMA_RIME_ICE = "rime_ice"
+        const val SCHEMA_MELT_ENG = "melt_eng"
         const val DEFAULT_SCHEMA_ID = SCHEMA_FLYPY
 
         val SUPPORTED_SCHEMAS: List<SchemaOption> = listOf(

@@ -25,6 +25,7 @@ class KeyStateMachine {
     private var altDoubleTapThresholdMs: Long = 300L
     private var quickSelectCount: Int = 7
     private var useEnglishPunctuationInZh: Boolean = false
+    private var englishCandidatesEnabled: Boolean = true
     private var altKeyMap: Map<Int, String> = KeyMapConfig.DEFAULT_ALT_MAP
 
     private var activeOverride: FieldOverrideType = FieldOverrideType.NONE
@@ -37,14 +38,19 @@ class KeyStateMachine {
         altDoubleTapThresholdMs: Long = this.altDoubleTapThresholdMs,
         quickSelectCount: Int = this.quickSelectCount,
         useEnglishPunctuationInZh: Boolean = this.useEnglishPunctuationInZh,
+        englishCandidatesEnabled: Boolean = this.englishCandidatesEnabled,
         altKeyMap: Map<Int, String> = this.altKeyMap
     ) {
         this.toggleShortcut = toggleShortcut
         this.altDoubleTapThresholdMs = altDoubleTapThresholdMs.coerceIn(200L, 500L)
         this.quickSelectCount = quickSelectCount.coerceIn(5, 9)
         this.useEnglishPunctuationInZh = useEnglishPunctuationInZh
+        this.englishCandidatesEnabled = englishCandidatesEnabled
         this.altKeyMap = altKeyMap
     }
+
+    fun isEnglishCandidateMode(): Boolean =
+        language == LanguageMode.EN && englishCandidatesEnabled && activeOverride == FieldOverrideType.NONE
 
     fun applyFieldOverride(type: FieldOverrideType) {
         if (type == FieldOverrideType.NONE) {
@@ -231,8 +237,9 @@ class KeyStateMachine {
     }
 
     private fun handleAltMappedOutput(mapped: String, hasPreedit: Boolean): KeyAction {
+        val composingCandidateMode = language == LanguageMode.ZH || isEnglishCandidateMode()
         val isSingleDigit = mapped.length == 1 && mapped[0] in '1'..'9'
-        if (language == LanguageMode.ZH && hasPreedit && isSingleDigit) {
+        if (composingCandidateMode && hasPreedit && isSingleDigit) {
             val digit = mapped[0] - '0'
             return if (digit <= quickSelectCount) {
                 KeyAction.SelectCandidate(digit - 1)
@@ -250,6 +257,10 @@ class KeyStateMachine {
             } else {
                 KeyAction.SendToRime(mapped[0].code, 0)
             }
+        }
+
+        if (isEnglishCandidateMode() && hasPreedit && !isDigitOrZero) {
+            return KeyAction.CommitFirstThenCommitText(mapped)
         }
 
         return KeyAction.CommitText(mapped)
@@ -296,17 +307,47 @@ class KeyStateMachine {
     }
 
     private fun handleEnKeyDown(input: KeyInput): KeyAction {
-        val letter = KeyCodes.toLowerAsciiLetter(input.keyCode) ?: return KeyAction.PassThrough
-        val shiftHeld = shiftDown || input.isShiftPressed
-        if (shiftHeld) {
-            shiftUsedAsChord = true
+        val letter = KeyCodes.toLowerAsciiLetter(input.keyCode)
+        if (letter != null) {
+            val shiftHeld = shiftDown || input.isShiftPressed
+            if (shiftHeld) {
+                shiftUsedAsChord = true
+            }
+            val uppercase = shiftHeld || shiftState != ModifierLockState.OFF
+            if (shiftState == ModifierLockState.SINGLE_LOCK) {
+                shiftState = ModifierLockState.OFF
+            }
+            val ch = if (uppercase) letter.uppercaseChar() else letter
+            return if (isEnglishCandidateMode()) {
+                KeyAction.SendToRime(ch.code, 0)
+            } else {
+                KeyAction.CommitText(ch.toString())
+            }
         }
-        val uppercase = shiftHeld || shiftState != ModifierLockState.OFF
-        if (shiftState == ModifierLockState.SINGLE_LOCK) {
-            shiftState = ModifierLockState.OFF
+
+        if (isEnglishCandidateMode() && input.hasPreedit) {
+            return when (input.keyCode) {
+                KeyCodes.KEYCODE_SPACE, KeyCodes.KEYCODE_DPAD_CENTER -> KeyAction.SelectHighlightedCandidate
+                KeyCodes.KEYCODE_DPAD_RIGHT -> KeyAction.MoveCandidateSelection(1)
+                KeyCodes.KEYCODE_DPAD_LEFT -> KeyAction.MoveCandidateSelection(-1)
+                KeyCodes.KEYCODE_DPAD_DOWN -> handlePageTurn(1, input)
+                KeyCodes.KEYCODE_DPAD_UP -> handlePageTurn(-1, input)
+                KeyCodes.KEYCODE_ENTER -> KeyAction.CommitRawInputAndClear()
+                KeyCodes.KEYCODE_DEL -> KeyAction.SendToRime(KeyCodes.XK_BACKSPACE, 0)
+                KeyCodes.KEYCODE_ESCAPE -> KeyAction.ClearComposition
+                else -> {
+                    val digit = KeyCodes.toPhysicalDigit(input.keyCode)
+                    if (digit != null && digit in 1..9) {
+                        if (digit <= quickSelectCount) KeyAction.SelectCandidate(digit - 1)
+                        else KeyAction.ConsumeOnly
+                    } else {
+                        KeyAction.PassThrough
+                    }
+                }
+            }
         }
-        val output = if (uppercase) letter.uppercaseChar().toString() else letter.toString()
-        return KeyAction.CommitText(output)
+
+        return KeyAction.PassThrough
     }
 
     private fun handlePageTurn(deltaPages: Int, input: KeyInput): KeyAction {

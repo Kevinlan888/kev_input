@@ -188,6 +188,7 @@ class BlackBerryImeService : InputMethodService() {
         clearRimeComposition()
         val overrideType = detectFieldOverride(attribute?.inputType ?: 0)
         stateMachine.applyFieldOverride(overrideType)
+        syncRimeSchemaForCurrentMode()
         renderStatusBadge()
     }
 
@@ -200,6 +201,7 @@ class BlackBerryImeService : InputMethodService() {
         stateMachine.resetTransientModifiers()
         clearRimeComposition()
         stateMachine.clearFieldOverride()
+        syncRimeSchemaForCurrentMode()
         renderStatusBadge()
     }
 
@@ -313,7 +315,8 @@ class BlackBerryImeService : InputMethodService() {
     private fun tryStartLongPressQuickSelect(keyCode: Int, event: KeyEvent): Boolean {
         if (!currentSettings.longPressLetterSelect) return false
         val badge = stateMachine.currentBadgeState()
-        if (badge.language != LanguageMode.ZH || badge.altState != ModifierLockState.OFF) return false
+        val candidateModeActive = badge.language == LanguageMode.ZH || stateMachine.isEnglishCandidateMode()
+        if (!candidateModeActive || badge.altState != ModifierLockState.OFF) return false
         if (event.isAltPressed || event.isShiftPressed || event.isCtrlPressed) return false
         if (!rimeEngine.hasPreedit() || currentRimeState.candidates.isEmpty()) return false
 
@@ -356,10 +359,12 @@ class BlackBerryImeService : InputMethodService() {
     private fun openSymbolPanel() {
         cancelLongPressTimer()
         longPressController.reset()
-        // If currently composing pinyin, commit the highlighted candidate first so no text is lost
+        // If currently composing, commit the highlighted candidate (without trailing space) before opening SYM
         if (rimeEngine.hasPreedit() && currentRimeState.candidates.isNotEmpty()) {
-            handleCandidateSelected(selectedCandidateIndex)
+            handleCandidateSelected(selectedCandidateIndex, appendEnglishSpace = false)
         } else if (rimeEngine.hasPreedit()) {
+            val raw = rimeEngine.getRawInput()
+            if (raw.isNotEmpty()) currentInputConnection?.commitText(raw, 1)
             clearRimeComposition()
         }
         val useChineseSymbols = stateMachine.currentBadgeState().language == LanguageMode.ZH &&
@@ -434,7 +439,15 @@ class BlackBerryImeService : InputMethodService() {
                 true
             }
             KeyAction.SelectHighlightedCandidate -> {
-                handleCandidateSelected(selectedCandidateIndex)
+                if (currentRimeState.candidates.isNotEmpty()) {
+                    handleCandidateSelected(selectedCandidateIndex)
+                } else if (stateMachine.isEnglishCandidateMode() && rimeEngine.hasPreedit()) {
+                    val raw = rimeEngine.getRawInput()
+                    if (raw.isNotEmpty()) {
+                        currentInputConnection?.commitText("$raw ", 1)
+                    }
+                    clearRimeComposition()
+                }
                 renderStatusBadge()
                 true
             }
@@ -445,6 +458,12 @@ class BlackBerryImeService : InputMethodService() {
                         currentInputConnection?.commitText(state.commitText, 1)
                     }
                     renderRimeState(state)
+                } else if (stateMachine.isEnglishCandidateMode() && rimeEngine.hasPreedit()) {
+                    val raw = rimeEngine.getRawInput()
+                    if (raw.isNotEmpty()) {
+                        currentInputConnection?.commitText(raw, 1)
+                    }
+                    clearRimeComposition()
                 } else {
                     clearRimeComposition()
                 }
@@ -462,8 +481,14 @@ class BlackBerryImeService : InputMethodService() {
                 renderStatusBadge()
                 true
             }
-            KeyAction.ClearComposition, KeyAction.ToggleLanguage -> {
+            KeyAction.ClearComposition -> {
                 clearRimeComposition()
+                renderStatusBadge()
+                true
+            }
+            KeyAction.ToggleLanguage -> {
+                clearRimeComposition()
+                syncRimeSchemaForCurrentMode()
                 renderStatusBadge()
                 true
             }
@@ -522,12 +547,16 @@ class BlackBerryImeService : InputMethodService() {
         }
     }
 
-    private fun handleCandidateSelected(index: Int) {
+    private fun handleCandidateSelected(index: Int, appendEnglishSpace: Boolean = true) {
         if (index !in currentRimeState.candidates.indices) return
         currentCandidateLimit = RimeEngine.DEFAULT_CANDIDATE_LIMIT
         val state = rimeEngine.selectCandidate(index, currentCandidateLimit)
         if (state.commitText.isNotEmpty()) {
-            currentInputConnection?.commitText(state.commitText, 1)
+            val shouldAddSpace = appendEnglishSpace &&
+                stateMachine.isEnglishCandidateMode() &&
+                state.preedit.isEmpty()
+            val textToCommit = if (shouldAddSpace) "${state.commitText} " else state.commitText
+            currentInputConnection?.commitText(textToCommit, 1)
         }
         renderRimeState(state)
     }
@@ -563,19 +592,28 @@ class BlackBerryImeService : InputMethodService() {
             altDoubleTapThresholdMs = settings.altDoubleTapThresholdMs.toLong(),
             quickSelectCount = settings.quickSelectCount,
             useEnglishPunctuationInZh = settings.useEnglishPunctuationInZh,
+            englishCandidatesEnabled = settings.englishCandidatesEnabled,
             altKeyMap = KeyMapConfig.mergedMap(settings.customAltKeyMap)
         )
 
-        if (lastAppliedSchema != settings.schemaId) {
-            lastAppliedSchema = settings.schemaId
-            serviceScope.launch {
-                RimeEngineHolder.selectSchema(settings.schemaId)
-            }
-        }
-
+        syncRimeSchemaForCurrentMode()
         applyAppearance(settings)
         renderStatusBadge()
         renderCurrentCandidatePage()
+    }
+
+    private fun syncRimeSchemaForCurrentMode() {
+        val targetSchema = if (stateMachine.isEnglishCandidateMode()) {
+            ImeSettings.SCHEMA_MELT_ENG
+        } else {
+            currentSettings.schemaId
+        }
+        if (lastAppliedSchema != targetSchema) {
+            lastAppliedSchema = targetSchema
+            serviceScope.launch {
+                RimeEngineHolder.selectSchema(targetSchema)
+            }
+        }
     }
 
     private fun applyAppearance(settings: ImeSettings) {

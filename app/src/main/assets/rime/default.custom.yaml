@@ -8,6 +8,7 @@ patch:
     - schema: double_pinyin_jiajia
     - schema: double_pinyin_ziguang
     - schema: rime_ice
+    - schema: melt_eng
   menu/page_size: 9
   ascii_composer:
     good_old_caps_lock: false

@@ -112,6 +112,9 @@ class SettingsActivity : ComponentActivity() {
                             onEnglishPunctuationToggle = { enabled ->
                                 scope.launch { repository.setUseEnglishPunctuationInZh(enabled) }
                             },
+                            onEnglishCandidatesToggle = { enabled ->
+                                scope.launch { repository.setEnglishCandidatesEnabled(enabled) }
+                            },
                             onDeployRime = {
                                 if (!isDeploying) {
                                     isDeploying = true
@@ -221,6 +224,7 @@ private fun MainSettingsScreen(
     onSelectSchema: (String) -> Unit,
     onQuickSelectCountChange: (Int) -> Unit,
     onEnglishPunctuationToggle: (Boolean) -> Unit,
+    onEnglishCandidatesToggle: (Boolean) -> Unit,
     onDeployRime: () -> Unit,
     onToggleShortcutChange: (ToggleShortcut) -> Unit,
     onAltThresholdChange: (Int) -> Unit,
@@ -277,6 +281,13 @@ private fun MainSettingsScreen(
                 subtitle = "开启后 Alt 标点直出 ASCII 半角符号；关闭时经 Rime 输出中文全角标点",
                 checked = settings.useEnglishPunctuationInZh,
                 onCheckedChange = onEnglishPunctuationToggle
+            )
+
+            SwitchRow(
+                title = "英文输入候选联想",
+                subtitle = "开启后英文模式使用 melt_eng 词库联想补全，选词自动补空格（密码/数字框自动关闭）",
+                checked = settings.englishCandidatesEnabled,
+                onCheckedChange = onEnglishCandidatesToggle
             )
 
             Button(

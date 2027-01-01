@@ -9,7 +9,8 @@ class KeyStateMachineTest {
         toggleShortcut: ToggleShortcut = ToggleShortcut.SHIFT_SPACE,
         altDoubleTapThresholdMs: Long = 300L,
         quickSelectCount: Int = 7,
-        useEnglishPunctuationInZh: Boolean = false
+        useEnglishPunctuationInZh: Boolean = false,
+        englishCandidatesEnabled: Boolean = false
     ): KeyStateMachine {
         return KeyStateMachine().apply {
             updateConfig(
@@ -17,6 +18,7 @@ class KeyStateMachineTest {
                 altDoubleTapThresholdMs = altDoubleTapThresholdMs,
                 quickSelectCount = quickSelectCount,
                 useEnglishPunctuationInZh = useEnglishPunctuationInZh,
+                englishCandidatesEnabled = englishCandidatesEnabled,
                 altKeyMap = KeyMapConfig.DEFAULT_ALT_MAP
             )
         }
@@ -390,5 +392,50 @@ class KeyStateMachineTest {
         assertEquals(KeyAction.PassThrough, sm.onKeyDown(key(KeyCodes.KEYCODE_DPAD_UP, hasPreedit = false)))
         assertEquals(KeyAction.PassThrough, sm.onKeyDown(key(KeyCodes.KEYCODE_DPAD_DOWN, hasPreedit = false)))
         assertEquals(KeyAction.PassThrough, sm.onKeyDown(key(KeyCodes.KEYCODE_DPAD_CENTER, hasPreedit = false)))
+    }
+
+    @Test
+    fun englishCandidateModeRoutesLettersToRimeAndBypassedInPasswordField() {
+        val sm = newMachine(englishCandidatesEnabled = true)
+        // Switch ZH -> EN
+        sm.onKeyDown(key(KeyCodes.KEYCODE_SPACE, shift = true, time = 100))
+        assertEquals(LanguageMode.EN, sm.currentBadgeState().language)
+
+        // Letters go to Rime (melt_eng) with Shift case preserved
+        assertEquals(
+            KeyAction.SendToRime('h'.code, 0),
+            sm.onKeyDown(key(KeyCodes.KEYCODE_H, time = 120, hasPreedit = false))
+        )
+        assertEquals(
+            KeyAction.SendToRime('E'.code, 0),
+            sm.onKeyDown(key(KeyCodes.KEYCODE_E, shift = true, time = 140, hasPreedit = true))
+        )
+        // Composing Space / Enter / Backspace / D-pad work in EN candidate mode
+        assertEquals(
+            KeyAction.SelectHighlightedCandidate,
+            sm.onKeyDown(key(KeyCodes.KEYCODE_SPACE, time = 160, hasPreedit = true))
+        )
+        assertEquals(
+            KeyAction.CommitRawInputAndClear(),
+            sm.onKeyDown(key(KeyCodes.KEYCODE_ENTER, time = 180, hasPreedit = true))
+        )
+        assertEquals(
+            KeyAction.SendToRime(KeyCodes.XK_BACKSPACE, 0),
+            sm.onKeyDown(key(KeyCodes.KEYCODE_DEL, time = 200, hasPreedit = true))
+        )
+        // Alt+punctuation while composing commits word first then punctuation
+        sm.onKeyDown(key(KeyCodes.KEYCODE_ALT_LEFT, alt = true, time = 220))
+        assertEquals(
+            KeyAction.CommitFirstThenCommitText("."),
+            sm.onKeyDown(key(KeyCodes.KEYCODE_M, alt = true, time = 240, hasPreedit = true))
+        )
+        sm.onKeyUp(key(KeyCodes.KEYCODE_ALT_LEFT, time = 260))
+
+        // Password field MUST bypass Rime and commit letters directly
+        sm.applyFieldOverride(FieldOverrideType.PASSWORD)
+        assertEquals(
+            KeyAction.CommitText("p"),
+            sm.onKeyDown(key(KeyCodes.KEYCODE_P, time = 300, hasPreedit = false))
+        )
     }
 }
