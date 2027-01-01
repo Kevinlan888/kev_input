@@ -38,6 +38,8 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -161,15 +163,26 @@ class SettingsActivity : ComponentActivity() {
                             onBack = { currentScreen = SettingsScreen.MAIN }
                         )
 
-                        SettingsScreen.KEY_TESTER -> KeyTesterScreen(
-                            latestEvent = latestKeyTestRecord,
-                            history = keyTestHistory,
-                            onClearHistory = {
-                                latestKeyTestRecord = null
-                                keyTestHistory.clear()
-                            },
-                            onBack = { currentScreen = SettingsScreen.MAIN }
-                        )
+                        SettingsScreen.KEY_TESTER -> {
+                            DisposableEffect(Unit) {
+                                KeyTesterBus.isTesterActive = true
+                                onDispose { KeyTesterBus.isTesterActive = false }
+                            }
+                            LaunchedEffect(Unit) {
+                                KeyTesterBus.events.collect { record ->
+                                    recordKeyTestEvent(record)
+                                }
+                            }
+                            KeyTesterScreen(
+                                latestEvent = latestKeyTestRecord,
+                                history = keyTestHistory,
+                                onClearHistory = {
+                                    latestKeyTestRecord = null
+                                    keyTestHistory.clear()
+                                },
+                                onBack = { currentScreen = SettingsScreen.MAIN }
+                            )
+                        }
                     }
                 }
             }
@@ -179,26 +192,20 @@ class SettingsActivity : ComponentActivity() {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (currentScreen == SettingsScreen.KEY_TESTER && event.keyCode != KeyEvent.KEYCODE_BACK) {
             if (event.action == KeyEvent.ACTION_DOWN || event.action == KeyEvent.ACTION_UP) {
-                val record = KeyTestRecord(
-                    action = if (event.action == KeyEvent.ACTION_DOWN) "DOWN" else "UP",
-                    keyCodeName = KeyEvent.keyCodeToString(event.keyCode),
-                    keyCode = event.keyCode,
-                    scanCode = event.scanCode,
-                    metaState = event.metaState,
-                    isAltPressed = event.isAltPressed,
-                    isShiftPressed = event.isShiftPressed,
-                    isCtrlPressed = event.isCtrlPressed,
-                    timestampMs = event.eventTime
-                )
-                latestKeyTestRecord = record
-                keyTestHistory.add(0, record)
-                if (keyTestHistory.size > 20) {
-                    keyTestHistory.removeAt(keyTestHistory.lastIndex)
-                }
+                val action = if (event.action == KeyEvent.ACTION_DOWN) "DOWN" else "UP"
+                KeyTesterBus.emit(action, event.keyCode, event)
                 return true
             }
         }
         return super.dispatchKeyEvent(event)
+    }
+
+    private fun recordKeyTestEvent(record: KeyTestRecord) {
+        latestKeyTestRecord = record
+        keyTestHistory.add(0, record)
+        if (keyTestHistory.size > 20) {
+            keyTestHistory.removeAt(keyTestHistory.lastIndex)
+        }
     }
 }
 

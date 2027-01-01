@@ -30,6 +30,7 @@ import com.kevinput.ime.rime.RimeEngine
 import com.kevinput.ime.rime.RimeEngineHolder
 import com.kevinput.ime.rime.RimeState
 import com.kevinput.ime.settings.ImeSettings
+import com.kevinput.ime.settings.KeyTesterBus
 import com.kevinput.ime.settings.SettingsRepository
 import com.kevinput.ime.settings.ThemeMode
 import com.kevinput.ime.util.KeyEventLogger
@@ -177,6 +178,11 @@ class BlackBerryImeService : InputMethodService() {
         KeyEventLogger.logIfEnabled(currentSettings.debugKeyEvent, "DOWN", keyCode, event)
         if (event == null) return super.onKeyDown(keyCode, event)
 
+        if (KeyTesterBus.isTesterActive && keyCode != KeyEvent.KEYCODE_BACK) {
+            KeyTesterBus.emit("DOWN", keyCode, event)
+            return true
+        }
+
         if (longPressController.isConsumedAfterLongPress(keyCode)) {
             return true
         }
@@ -213,6 +219,11 @@ class BlackBerryImeService : InputMethodService() {
     override fun onKeyUp(keyCode: Int, event: KeyEvent?): Boolean {
         KeyEventLogger.logIfEnabled(currentSettings.debugKeyEvent, "UP", keyCode, event)
         if (event == null) return super.onKeyUp(keyCode, event)
+
+        if (KeyTesterBus.isTesterActive && keyCode != KeyEvent.KEYCODE_BACK) {
+            KeyTesterBus.emit("UP", keyCode, event)
+            return true
+        }
 
         if (longPressController.isPendingKey(keyCode)) {
             cancelLongPressTimer()
