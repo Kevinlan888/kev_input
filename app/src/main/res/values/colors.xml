@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bar_bg_dark">#181A1F</color>
+    <color name="bar_bg_light">#F3F4F6</color>
+
+    <color name="badge_bg_normal_dark">#2B303B</color>
+    <color name="badge_bg_normal_light">#E0E3EB</color>
+    <color name="badge_bg_accent">#2563EB</color>
+
+    <color name="badge_text_normal_dark">#E5E7EB</color>
+    <color name="badge_text_normal_light">#1F2937</color>
+    <color name="badge_text_accent">#FFFFFF</color>
+
+    <color name="preedit_text_dark">#93C5FD</color>
+    <color name="preedit_text_light">#1D4ED8</color>
+
+    <color name="divider_dark">#323742</color>
+    <color name="divider_light">#D1D5DB</color>
+
+    <color name="candidate_text_dark">#F3F4F6</color>
+    <color name="candidate_text_light">#111827</color>
+    <color name="candidate_index_dark">#9CA3AF</color>
+    <color name="candidate_index_light">#6B7280</color>
+</resources>

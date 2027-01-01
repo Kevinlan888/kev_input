@@ -1,0 +1,376 @@
+package com.kevinput.ime.service
+
+import android.content.res.Configuration
+import android.graphics.drawable.GradientDrawable
+import android.inputmethodservice.InputMethodService
+import android.text.InputType
+import android.util.TypedValue
+import android.view.KeyEvent
+import android.view.View
+import android.view.inputmethod.EditorInfo
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.core.content.ContextCompat
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import com.kevinput.ime.R
+import com.kevinput.ime.input.FieldOverrideType
+import com.kevinput.ime.input.KeyAction
+import com.kevinput.ime.input.KeyInput
+import com.kevinput.ime.input.KeyMapConfig
+import com.kevinput.ime.input.KeyStateMachine
+import com.kevinput.ime.input.ModifierLockState
+import com.kevinput.ime.rime.RimeEngine
+import com.kevinput.ime.rime.RimeEngineHolder
+import com.kevinput.ime.rime.RimeState
+import com.kevinput.ime.settings.ImeSettings
+import com.kevinput.ime.settings.SettingsRepository
+import com.kevinput.ime.settings.ThemeMode
+import com.kevinput.ime.util.KeyEventLogger
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
+
+class BlackBerryImeService : InputMethodService() {
+
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val stateMachine = KeyStateMachine()
+    private val rimeEngine: RimeEngine get() = RimeEngineHolder.engine
+
+    private lateinit var settingsRepository: SettingsRepository
+    private var currentSettings: ImeSettings = ImeSettings()
+    private var lastAppliedSchema: String? = null
+
+    private var rootBar: LinearLayout? = null
+    private var badgeView: TextView? = null
+    private var preeditView: TextView? = null
+    private var dividerView: View? = null
+    private var candidateRecyclerView: RecyclerView? = null
+    private var candidateAdapter: CandidateAdapter? = null
+
+    private var currentRimeState: RimeState = RimeState()
+    private var currentCandidateLimit: Int = RimeEngine.DEFAULT_CANDIDATE_LIMIT
+
+    override fun onCreate() {
+        super.onCreate()
+        settingsRepository = SettingsRepository.from(applicationContext)
+
+        serviceScope.launch {
+            settingsRepository.settingsFlow.collectLatest { settings ->
+                applySettings(settings)
+            }
+        }
+
+        serviceScope.launch {
+            RimeEngineHolder.ensureInitialized(applicationContext, currentSettings.schemaId)
+        }
+    }
+
+    override fun onDestroy() {
+        serviceScope.cancel()
+        super.onDestroy()
+    }
+
+    override fun onEvaluateInputViewShown(): Boolean = true
+
+    override fun onEvaluateFullscreenMode(): Boolean = false
+
+    override fun onCreateInputView(): View {
+        val view = layoutInflater.inflate(R.layout.view_candidate_bar, null)
+        rootBar = view.findViewById(R.id.candidate_bar_root)
+        badgeView = view.findViewById(R.id.tv_status_badge)
+        preeditView = view.findViewById(R.id.tv_preedit)
+        dividerView = view.findViewById(R.id.view_divider)
+        candidateRecyclerView = view.findViewById(R.id.rv_candidates)
+
+        val adapter = CandidateAdapter(
+            onCandidateClick = { index -> handleCandidateSelected(index) },
+            onNeedMoreCandidates = { loadMoreCandidatesIfAvailable() }
+        )
+        candidateAdapter = adapter
+
+        candidateRecyclerView?.apply {
+            layoutManager = LinearLayoutManager(this@BlackBerryImeService, RecyclerView.HORIZONTAL, false)
+            this.adapter = adapter
+            itemAnimator = null
+        }
+
+        applyAppearance(currentSettings)
+        renderStatusBadge()
+        renderRimeState(currentRimeState)
+        return view
+    }
+
+    override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
+        super.onStartInput(attribute, restarting)
+        clearRimeComposition()
+        val overrideType = detectFieldOverride(attribute?.inputType ?: 0)
+        stateMachine.applyFieldOverride(overrideType)
+        renderStatusBadge()
+    }
+
+    override fun onFinishInput() {
+        super.onFinishInput()
+        clearRimeComposition()
+        stateMachine.clearFieldOverride()
+        renderStatusBadge()
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        KeyEventLogger.logIfEnabled(currentSettings.debugKeyEvent, "DOWN", keyCode, event)
+        if (event == null) return super.onKeyDown(keyCode, event)
+
+        val input = KeyInput(
+            keyCode = keyCode,
+            isShiftPressed = event.isShiftPressed,
+            isAltPressed = event.isAltPressed,
+            isCtrlPressed = event.isCtrlPressed,
+            eventTimeMs = event.eventTime,
+            repeatCount = event.repeatCount,
+            hasPreedit = rimeEngine.hasPreedit()
+        )
+        return executeAction(stateMachine.onKeyDown(input)) || super.onKeyDown(keyCode, event)
+    }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent?): Boolean {
+        KeyEventLogger.logIfEnabled(currentSettings.debugKeyEvent, "UP", keyCode, event)
+        if (event == null) return super.onKeyUp(keyCode, event)
+
+        val input = KeyInput(
+            keyCode = keyCode,
+            isShiftPressed = event.isShiftPressed,
+            isAltPressed = event.isAltPressed,
+            isCtrlPressed = event.isCtrlPressed,
+            eventTimeMs = event.eventTime,
+            repeatCount = event.repeatCount,
+            hasPreedit = rimeEngine.hasPreedit()
+        )
+        return executeAction(stateMachine.onKeyUp(input)) || super.onKeyUp(keyCode, event)
+    }
+
+    private fun executeAction(action: KeyAction): Boolean {
+        return when (action) {
+            is KeyAction.CommitText -> {
+                currentInputConnection?.commitText(action.text, 1)
+                renderStatusBadge()
+                true
+            }
+            is KeyAction.SendToRime -> {
+                currentCandidateLimit = RimeEngine.DEFAULT_CANDIDATE_LIMIT
+                val state = rimeEngine.processKey(action.keyCode, action.mask, currentCandidateLimit)
+                if (state.commitText.isNotEmpty()) {
+                    currentInputConnection?.commitText(state.commitText, 1)
+                }
+                renderRimeState(state)
+                renderStatusBadge()
+                true
+            }
+            is KeyAction.SelectCandidate -> {
+                handleCandidateSelected(action.index)
+                renderStatusBadge()
+                true
+            }
+            is KeyAction.CommitFirstThenCommitText -> {
+                if (currentRimeState.candidates.isNotEmpty()) {
+                    val state = rimeEngine.selectCandidate(0, RimeEngine.DEFAULT_CANDIDATE_LIMIT)
+                    if (state.commitText.isNotEmpty()) {
+                        currentInputConnection?.commitText(state.commitText, 1)
+                    }
+                    renderRimeState(state)
+                } else {
+                    clearRimeComposition()
+                }
+                currentInputConnection?.commitText(action.text, 1)
+                renderStatusBadge()
+                true
+            }
+            is KeyAction.CommitRawInputAndClear -> {
+                val raw = rimeEngine.getRawInput()
+                val combined = raw + action.trailingText
+                if (combined.isNotEmpty()) {
+                    currentInputConnection?.commitText(combined, 1)
+                }
+                clearRimeComposition()
+                renderStatusBadge()
+                true
+            }
+            KeyAction.ClearComposition, KeyAction.ToggleLanguage -> {
+                clearRimeComposition()
+                renderStatusBadge()
+                true
+            }
+            KeyAction.ConsumeOnly -> {
+                renderStatusBadge()
+                true
+            }
+            KeyAction.PassThrough -> false
+        }
+    }
+
+    private fun handleCandidateSelected(index: Int) {
+        if (index !in currentRimeState.candidates.indices) return
+        currentCandidateLimit = RimeEngine.DEFAULT_CANDIDATE_LIMIT
+        val state = rimeEngine.selectCandidate(index, currentCandidateLimit)
+        if (state.commitText.isNotEmpty()) {
+            currentInputConnection?.commitText(state.commitText, 1)
+        }
+        renderRimeState(state)
+    }
+
+    private fun loadMoreCandidatesIfAvailable() {
+        if (!currentRimeState.hasMoreCandidates || !rimeEngine.hasPreedit()) return
+        val nextLimit = currentCandidateLimit + RimeEngine.DEFAULT_CANDIDATE_LIMIT
+        val fetched = rimeEngine.loadCandidates(nextLimit + 1)
+        val hasMore = fetched.size > nextLimit
+        val items = if (hasMore) fetched.take(nextLimit) else fetched
+        currentCandidateLimit = nextLimit
+        currentRimeState = currentRimeState.copy(
+            candidates = items,
+            hasMoreCandidates = hasMore
+        )
+        candidateAdapter?.submitCandidates(items, currentSettings.quickSelectCount)
+    }
+
+    private fun clearRimeComposition() {
+        currentCandidateLimit = RimeEngine.DEFAULT_CANDIDATE_LIMIT
+        val cleared = rimeEngine.clearComposition()
+        renderRimeState(cleared)
+    }
+
+    private fun applySettings(settings: ImeSettings) {
+        currentSettings = settings
+        stateMachine.updateConfig(
+            toggleShortcut = settings.toggleShortcut,
+            altDoubleTapThresholdMs = settings.altDoubleTapThresholdMs.toLong(),
+            quickSelectCount = settings.quickSelectCount,
+            useEnglishPunctuationInZh = settings.useEnglishPunctuationInZh,
+            altKeyMap = KeyMapConfig.mergedMap(settings.customAltKeyMap)
+        )
+
+        if (lastAppliedSchema != settings.schemaId) {
+            lastAppliedSchema = settings.schemaId
+            serviceScope.launch {
+                RimeEngineHolder.selectSchema(settings.schemaId)
+            }
+        }
+
+        applyAppearance(settings)
+        renderStatusBadge()
+        candidateAdapter?.submitCandidates(currentRimeState.candidates, settings.quickSelectCount)
+    }
+
+    private fun applyAppearance(settings: ImeSettings) {
+        val bar = rootBar ?: return
+        val heightPx = TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_DIP,
+            settings.barHeightDp.toFloat(),
+            resources.displayMetrics
+        ).toInt()
+        bar.layoutParams = (bar.layoutParams ?: LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            heightPx
+        )).apply {
+            height = heightPx
+        }
+
+        val dark = isDarkTheme(settings.themeMode)
+        bar.setBackgroundColor(
+            ContextCompat.getColor(this, if (dark) R.color.bar_bg_dark else R.color.bar_bg_light)
+        )
+        preeditView?.setTextColor(
+            ContextCompat.getColor(this, if (dark) R.color.preedit_text_dark else R.color.preedit_text_light)
+        )
+        dividerView?.setBackgroundColor(
+            ContextCompat.getColor(this, if (dark) R.color.divider_dark else R.color.divider_light)
+        )
+
+        val candidateColor = ContextCompat.getColor(
+            this,
+            if (dark) R.color.candidate_text_dark else R.color.candidate_text_light
+        )
+        val indexColor = ContextCompat.getColor(
+            this,
+            if (dark) R.color.candidate_index_dark else R.color.candidate_index_light
+        )
+        candidateAdapter?.updateAppearance(
+            fontSizeSp = settings.candidateFontSizeSp.toFloat(),
+            textColor = candidateColor,
+            indexColor = indexColor
+        )
+    }
+
+    private fun renderStatusBadge() {
+        val badge = badgeView ?: return
+        val state = stateMachine.currentBadgeState()
+        badge.text = stateMachine.badgeLabel()
+
+        val highlighted = state.altState != ModifierLockState.OFF ||
+            state.shiftState != ModifierLockState.OFF
+        val dark = isDarkTheme(currentSettings.themeMode)
+        val bgColor = ContextCompat.getColor(
+            this,
+            when {
+                highlighted -> R.color.badge_bg_accent
+                dark -> R.color.badge_bg_normal_dark
+                else -> R.color.badge_bg_normal_light
+            }
+        )
+        val textColor = ContextCompat.getColor(
+            this,
+            when {
+                highlighted -> R.color.badge_text_accent
+                dark -> R.color.badge_text_normal_dark
+                else -> R.color.badge_text_normal_light
+            }
+        )
+        (badge.background.mutate() as? GradientDrawable)?.setColor(bgColor)
+        badge.setTextColor(textColor)
+    }
+
+    private fun renderRimeState(state: RimeState) {
+        currentRimeState = state
+        val preedit = preeditView
+        if (preedit != null) {
+            if (state.preedit.isNotEmpty()) {
+                preedit.text = state.preedit
+                preedit.visibility = View.VISIBLE
+            } else {
+                preedit.text = ""
+                preedit.visibility = View.GONE
+            }
+        }
+        candidateAdapter?.submitCandidates(state.candidates, currentSettings.quickSelectCount)
+        if (state.candidates.isNotEmpty()) {
+            candidateRecyclerView?.scrollToPosition(0)
+        }
+    }
+
+    private fun isDarkTheme(mode: ThemeMode): Boolean = when (mode) {
+        ThemeMode.DARK -> true
+        ThemeMode.LIGHT -> false
+        ThemeMode.SYSTEM -> {
+            val nightMask = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+            nightMask == Configuration.UI_MODE_NIGHT_YES
+        }
+    }
+
+    private fun detectFieldOverride(inputType: Int): FieldOverrideType {
+        val inputClass = inputType and InputType.TYPE_MASK_CLASS
+        if (inputClass == InputType.TYPE_CLASS_NUMBER || inputClass == InputType.TYPE_CLASS_PHONE) {
+            return FieldOverrideType.NUMERIC
+        }
+        if (inputClass == InputType.TYPE_CLASS_TEXT) {
+            val variation = inputType and InputType.TYPE_MASK_VARIATION
+            if (variation == InputType.TYPE_TEXT_VARIATION_PASSWORD ||
+                variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD ||
+                variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD
+            ) {
+                return FieldOverrideType.PASSWORD
+            }
+        }
+        return FieldOverrideType.NONE
+    }
+}

@@ -1,0 +1,84 @@
+package com.kevinput.ime.service
+
+import android.graphics.Color
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import android.util.TypedValue
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import android.widget.TextView
+import androidx.recyclerview.widget.RecyclerView
+import com.kevinput.ime.R
+
+class CandidateAdapter(
+    private val onCandidateClick: (Int) -> Unit,
+    private val onNeedMoreCandidates: () -> Unit
+) : RecyclerView.Adapter<CandidateAdapter.ViewHolder>() {
+
+    private var candidates: List<String> = emptyList()
+    private var quickSelectCount: Int = 7
+    private var fontSizeSp: Float = 16f
+    private var textColor: Int = Color.WHITE
+    private var indexColor: Int = Color.LTGRAY
+
+    fun submitCandidates(items: List<String>, quickSelectCount: Int) {
+        this.candidates = items
+        this.quickSelectCount = quickSelectCount
+        notifyDataSetChanged()
+    }
+
+    fun updateAppearance(fontSizeSp: Float, textColor: Int, indexColor: Int) {
+        if (this.fontSizeSp == fontSizeSp && this.textColor == textColor && this.indexColor == indexColor) {
+            return
+        }
+        this.fontSizeSp = fontSizeSp
+        this.textColor = textColor
+        this.indexColor = indexColor
+        notifyDataSetChanged()
+    }
+
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
+        val view = LayoutInflater.from(parent.context)
+            .inflate(R.layout.item_candidate, parent, false)
+        return ViewHolder(view)
+    }
+
+    override fun onBindViewHolder(holder: ViewHolder, position: Int) {
+        val word = candidates[position]
+        holder.bind(word, position)
+        if (position >= candidates.size - 5 && candidates.isNotEmpty()) {
+            onNeedMoreCandidates()
+        }
+    }
+
+    override fun getItemCount(): Int = candidates.size
+
+    inner class ViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
+        private val textView: TextView = itemView.findViewById(R.id.tv_candidate_text)
+
+        fun bind(word: String, position: Int) {
+            textView.setTextSize(TypedValue.COMPLEX_UNIT_SP, fontSizeSp)
+            textView.setTextColor(textColor)
+
+            if (position < quickSelectCount) {
+                val prefix = "${position + 1}."
+                val ssb = SpannableStringBuilder(prefix).append(word)
+                ssb.setSpan(
+                    ForegroundColorSpan(indexColor),
+                    0,
+                    prefix.length,
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                )
+                textView.text = ssb
+            } else {
+                textView.text = word
+            }
+
+            itemView.setOnClickListener {
+                onCandidateClick(position)
+            }
+        }
+    }
+}
