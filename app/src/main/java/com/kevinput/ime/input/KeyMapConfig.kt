@@ -16,6 +16,12 @@ object KeyCodes {
     const val KEYCODE_8 = 15
     const val KEYCODE_9 = 16
 
+    const val KEYCODE_DPAD_UP = 19
+    const val KEYCODE_DPAD_DOWN = 20
+    const val KEYCODE_DPAD_LEFT = 21
+    const val KEYCODE_DPAD_RIGHT = 22
+    const val KEYCODE_DPAD_CENTER = 23
+
     const val KEYCODE_A = 29
     const val KEYCODE_B = 30
     const val KEYCODE_C = 31

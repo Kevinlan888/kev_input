@@ -54,6 +54,7 @@ class BlackBerryImeService : InputMethodService() {
     private var candidateAdapter: CandidateAdapter? = null
 
     private var currentRimeState: RimeState = RimeState()
+    private var selectedCandidateIndex: Int = 0
     private var currentCandidateLimit: Int = RimeEngine.DEFAULT_CANDIDATE_LIMIT
     private var isLoadingMoreCandidates: Boolean = false
     private val consumedKeyDowns: MutableSet<Int> = mutableSetOf()
@@ -208,6 +209,15 @@ class BlackBerryImeService : InputMethodService() {
                 renderStatusBadge()
                 true
             }
+            is KeyAction.MoveCandidateSelection -> {
+                moveCandidateSelection(action.delta)
+                true
+            }
+            KeyAction.SelectHighlightedCandidate -> {
+                handleCandidateSelected(selectedCandidateIndex)
+                renderStatusBadge()
+                true
+            }
             is KeyAction.CommitFirstThenCommitText -> {
                 if (currentRimeState.candidates.isNotEmpty()) {
                     val state = rimeEngine.selectCandidate(0, RimeEngine.DEFAULT_CANDIDATE_LIMIT)
@@ -242,6 +252,20 @@ class BlackBerryImeService : InputMethodService() {
                 true
             }
             KeyAction.PassThrough -> false
+        }
+    }
+
+    private fun moveCandidateSelection(delta: Int) {
+        if (currentRimeState.candidates.isEmpty()) return
+        if (delta > 0 && selectedCandidateIndex >= currentRimeState.candidates.size - 5) {
+            loadMoreCandidatesIfAvailable()
+        }
+        val maxIdx = currentRimeState.candidates.lastIndex
+        val nextIdx = (selectedCandidateIndex + delta).coerceIn(0, maxIdx)
+        if (nextIdx != selectedCandidateIndex) {
+            selectedCandidateIndex = nextIdx
+            candidateAdapter?.setSelectedIndex(selectedCandidateIndex)
+            candidateRecyclerView?.smoothScrollToPosition(selectedCandidateIndex)
         }
     }
 
@@ -375,8 +399,9 @@ class BlackBerryImeService : InputMethodService() {
 
     private fun renderRimeState(state: RimeState) {
         currentRimeState = state
+        selectedCandidateIndex = 0
         preeditView?.text = state.preedit
-        candidateAdapter?.submitCandidates(state.candidates, currentSettings.quickSelectCount)
+        candidateAdapter?.submitCandidates(state.candidates, currentSettings.quickSelectCount, selectedCandidateIndex)
         if (state.candidates.isNotEmpty()) {
             candidateRecyclerView?.scrollToPosition(0)
         }

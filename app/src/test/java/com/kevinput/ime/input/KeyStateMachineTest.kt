@@ -235,7 +235,7 @@ class KeyStateMachineTest {
             sm.onKeyDown(key(KeyCodes.KEYCODE_N, hasPreedit = false))
         )
         assertEquals(
-            KeyAction.SelectCandidate(0),
+            KeyAction.SelectHighlightedCandidate,
             sm.onKeyDown(key(KeyCodes.KEYCODE_SPACE, hasPreedit = true))
         )
         assertEquals(
@@ -336,5 +336,38 @@ class KeyStateMachineTest {
             KeyAction.CommitFirstThenCommitText("￥"),
             sm.onKeyDown(key(KeyCodes.KEYCODE_Q, time = 400, hasPreedit = true))
         )
+    }
+
+    @Test
+    fun dpadArrowKeysNavigateCandidatesWhenComposingAndPassThroughWhenIdle() {
+        val sm = newMachine()
+        // When composing, D-pad arrows move candidate highlight and center/space selects it
+        assertEquals(
+            KeyAction.MoveCandidateSelection(1),
+            sm.onKeyDown(key(KeyCodes.KEYCODE_DPAD_RIGHT, hasPreedit = true))
+        )
+        assertEquals(
+            KeyAction.MoveCandidateSelection(1),
+            sm.onKeyDown(key(KeyCodes.KEYCODE_DPAD_DOWN, hasPreedit = true))
+        )
+        assertEquals(
+            KeyAction.MoveCandidateSelection(-1),
+            sm.onKeyDown(key(KeyCodes.KEYCODE_DPAD_LEFT, hasPreedit = true))
+        )
+        assertEquals(
+            KeyAction.MoveCandidateSelection(-1),
+            sm.onKeyDown(key(KeyCodes.KEYCODE_DPAD_UP, hasPreedit = true))
+        )
+        assertEquals(
+            KeyAction.SelectHighlightedCandidate,
+            sm.onKeyDown(key(KeyCodes.KEYCODE_DPAD_CENTER, hasPreedit = true))
+        )
+
+        // When NOT composing, D-pad keys pass through to move text cursor normally
+        assertEquals(KeyAction.PassThrough, sm.onKeyDown(key(KeyCodes.KEYCODE_DPAD_LEFT, hasPreedit = false)))
+        assertEquals(KeyAction.PassThrough, sm.onKeyDown(key(KeyCodes.KEYCODE_DPAD_RIGHT, hasPreedit = false)))
+        assertEquals(KeyAction.PassThrough, sm.onKeyDown(key(KeyCodes.KEYCODE_DPAD_UP, hasPreedit = false)))
+        assertEquals(KeyAction.PassThrough, sm.onKeyDown(key(KeyCodes.KEYCODE_DPAD_DOWN, hasPreedit = false)))
+        assertEquals(KeyAction.PassThrough, sm.onKeyDown(key(KeyCodes.KEYCODE_DPAD_CENTER, hasPreedit = false)))
     }
 }

@@ -19,13 +19,15 @@ class CandidateAdapter(
 
     private var candidates: List<String> = emptyList()
     private var quickSelectCount: Int = 7
+    private var selectedIndex: Int = 0
     private var fontSizeSp: Float = 20f
     private var textColor: Int = Color.WHITE
     private var indexColor: Int = Color.LTGRAY
 
-    fun submitCandidates(items: List<String>, quickSelectCount: Int) {
+    fun submitCandidates(items: List<String>, quickSelectCount: Int, selectedIndex: Int = 0) {
         this.candidates = items
         this.quickSelectCount = quickSelectCount
+        this.selectedIndex = if (items.isEmpty()) 0 else selectedIndex.coerceIn(0, items.lastIndex)
         notifyDataSetChanged()
     }
 
@@ -38,6 +40,16 @@ class CandidateAdapter(
         } else {
             notifyDataSetChanged()
         }
+    }
+
+    fun setSelectedIndex(newIndex: Int) {
+        if (candidates.isEmpty()) return
+        val clamped = newIndex.coerceIn(0, candidates.lastIndex)
+        if (clamped == selectedIndex) return
+        val previous = selectedIndex
+        selectedIndex = clamped
+        notifyItemChanged(previous)
+        notifyItemChanged(clamped)
     }
 
     fun updateAppearance(fontSizeSp: Float, textColor: Int, indexColor: Int) {
@@ -58,7 +70,7 @@ class CandidateAdapter(
 
     override fun onBindViewHolder(holder: ViewHolder, position: Int) {
         val word = candidates[position]
-        holder.bind(word, position)
+        holder.bind(word, position, position == selectedIndex)
         if (position >= candidates.size - 5 && candidates.isNotEmpty()) {
             holder.itemView.post { onNeedMoreCandidates() }
         }
@@ -69,15 +81,25 @@ class CandidateAdapter(
     inner class ViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
         private val textView: TextView = itemView.findViewById(R.id.tv_candidate_text)
 
-        fun bind(word: String, position: Int) {
+        fun bind(word: String, position: Int, isSelected: Boolean) {
             textView.setTextSize(TypedValue.COMPLEX_UNIT_SP, fontSizeSp)
-            textView.setTextColor(textColor)
+            val activeTextColor = if (isSelected) Color.WHITE else textColor
+            val activeIndexColor = if (isSelected) Color.parseColor("#DBEAFE") else indexColor
+            textView.setTextColor(activeTextColor)
+
+            if (isSelected) {
+                textView.setBackgroundResource(R.drawable.bg_candidate_selected)
+                textView.setPadding(12, 4, 12, 4)
+            } else {
+                textView.background = null
+                textView.setPadding(4, 4, 4, 4)
+            }
 
             if (position < quickSelectCount) {
                 val prefix = "${position + 1}."
                 val ssb = SpannableStringBuilder(prefix).append(word)
                 ssb.setSpan(
-                    ForegroundColorSpan(indexColor),
+                    ForegroundColorSpan(activeIndexColor),
                     0,
                     prefix.length,
                     Spanned.SPAN_EXCLUSIVE_EXCLUSIVE

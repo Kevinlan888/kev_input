@@ -269,7 +269,9 @@ class KeyStateMachine {
 
         if (input.hasPreedit) {
             return when (input.keyCode) {
-                KeyCodes.KEYCODE_SPACE -> KeyAction.SelectCandidate(0)
+                KeyCodes.KEYCODE_SPACE, KeyCodes.KEYCODE_DPAD_CENTER -> KeyAction.SelectHighlightedCandidate
+                KeyCodes.KEYCODE_DPAD_RIGHT, KeyCodes.KEYCODE_DPAD_DOWN -> KeyAction.MoveCandidateSelection(1)
+                KeyCodes.KEYCODE_DPAD_LEFT, KeyCodes.KEYCODE_DPAD_UP -> KeyAction.MoveCandidateSelection(-1)
                 KeyCodes.KEYCODE_ENTER -> KeyAction.CommitRawInputAndClear()
                 KeyCodes.KEYCODE_DEL -> KeyAction.SendToRime(KeyCodes.XK_BACKSPACE, 0)
                 KeyCodes.KEYCODE_ESCAPE -> KeyAction.ClearComposition
