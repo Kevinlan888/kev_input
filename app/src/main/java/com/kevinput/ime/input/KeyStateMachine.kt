@@ -52,6 +52,16 @@ class KeyStateMachine {
     fun isEnglishCandidateMode(): Boolean =
         language == LanguageMode.EN && englishCandidatesEnabled && activeOverride == FieldOverrideType.NONE
 
+    /**
+     * True while English Caps Lock (double-tap Shift, "ABC🔒") is engaged.
+     * Rime's melt_eng schema only capitalizes the first letter of a word and
+     * returns lowercase dictionary candidates even when every typed letter is
+     * uppercase, so the service layer must uppercase preedit/candidates/commit
+     * itself while this is true.
+     */
+    fun isEnglishCapsLock(): Boolean =
+        language == LanguageMode.EN && shiftState == ModifierLockState.CAPS_LOCK
+
     fun toggleLanguageFromLongPressShift(): KeyAction {
         shiftUsedAsChord = true
         language = if (language == LanguageMode.ZH) LanguageMode.EN else LanguageMode.ZH

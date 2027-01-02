@@ -1,6 +1,8 @@
 package com.kevinput.ime.input
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class KeyStateMachineTest {
@@ -436,6 +438,49 @@ class KeyStateMachineTest {
         assertEquals(
             KeyAction.CommitText("p"),
             sm.onKeyDown(key(KeyCodes.KEYCODE_P, time = 300, hasPreedit = false))
+        )
+    }
+
+    @Test
+    fun englishCapsLockStaysEngagedForEveryLetterInCandidateMode() {
+        val sm = newMachine(englishCandidatesEnabled = true)
+        // Switch ZH -> EN
+        sm.onKeyDown(key(KeyCodes.KEYCODE_SPACE, shift = true, time = 100))
+        assertFalse(sm.isEnglishCapsLock())
+
+        // Double-tap Shift -> ABC🔒
+        sm.onKeyDown(key(KeyCodes.KEYCODE_SHIFT_LEFT, shift = true, time = 200))
+        sm.onKeyUp(key(KeyCodes.KEYCODE_SHIFT_LEFT, time = 230))
+        assertFalse(sm.isEnglishCapsLock())
+        sm.onKeyDown(key(KeyCodes.KEYCODE_SHIFT_LEFT, shift = true, time = 320))
+        sm.onKeyUp(key(KeyCodes.KEYCODE_SHIFT_LEFT, time = 350))
+        assertTrue(sm.isEnglishCapsLock())
+
+        // Every letter goes to Rime uppercase and Caps Lock must not
+        // degrade to single-lock after the first letter (regression:
+        // only the first letter was uppercase, candidates stayed lowercase).
+        assertEquals(
+            KeyAction.SendToRime('H'.code, 0),
+            sm.onKeyDown(key(KeyCodes.KEYCODE_H, time = 400, hasPreedit = false))
+        )
+        assertTrue(sm.isEnglishCapsLock())
+        assertEquals(
+            KeyAction.SendToRime('E'.code, 0),
+            sm.onKeyDown(key(KeyCodes.KEYCODE_E, time = 420, hasPreedit = true))
+        )
+        assertEquals(
+            KeyAction.SendToRime('L'.code, 0),
+            sm.onKeyDown(key(KeyCodes.KEYCODE_L, time = 440, hasPreedit = true))
+        )
+        assertTrue(sm.isEnglishCapsLock())
+
+        // Tap Shift again -> Caps Lock off, letters lowercase again
+        sm.onKeyDown(key(KeyCodes.KEYCODE_SHIFT_LEFT, shift = true, time = 600))
+        sm.onKeyUp(key(KeyCodes.KEYCODE_SHIFT_LEFT, time = 630))
+        assertFalse(sm.isEnglishCapsLock())
+        assertEquals(
+            KeyAction.SendToRime('o'.code, 0),
+            sm.onKeyDown(key(KeyCodes.KEYCODE_O, time = 660, hasPreedit = true))
         )
     }
 

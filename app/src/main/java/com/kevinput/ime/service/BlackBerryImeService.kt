@@ -384,7 +384,7 @@ class BlackBerryImeService : InputMethodService() {
             handleCandidateSelected(selectedCandidateIndex, appendEnglishSpace = false)
         } else if (rimeEngine.hasPreedit()) {
             val raw = rimeEngine.getRawInput()
-            if (raw.isNotEmpty()) currentInputConnection?.commitText(raw, 1)
+            if (raw.isNotEmpty()) currentInputConnection?.commitText(applyCapsLockCase(raw), 1)
             clearRimeComposition()
         }
         val useChineseSymbols = stateMachine.currentBadgeState().language == LanguageMode.ZH &&
@@ -441,6 +441,14 @@ class BlackBerryImeService : InputMethodService() {
         shiftLongPressRunnable = null
     }
 
+    /**
+     * While English Caps Lock is engaged, melt_eng still returns lowercase
+     * candidates and only capitalizes the first letter on commit, so force
+     * preedit / candidates / committed English text to all-uppercase here.
+     */
+    private fun applyCapsLockCase(text: String): String =
+        if (stateMachine.isEnglishCapsLock()) text.uppercase() else text
+
     private fun executeAction(action: KeyAction): Boolean {
         return when (action) {
             is KeyAction.CommitText -> {
@@ -452,7 +460,7 @@ class BlackBerryImeService : InputMethodService() {
                 currentCandidateLimit = RimeEngine.DEFAULT_CANDIDATE_LIMIT
                 val state = rimeEngine.processKey(action.keyCode, action.mask, currentCandidateLimit)
                 if (state.commitText.isNotEmpty()) {
-                    currentInputConnection?.commitText(state.commitText, 1)
+                    currentInputConnection?.commitText(applyCapsLockCase(state.commitText), 1)
                 }
                 renderRimeState(state)
                 renderStatusBadge()
@@ -479,7 +487,7 @@ class BlackBerryImeService : InputMethodService() {
                 } else if (stateMachine.isEnglishCandidateMode() && rimeEngine.hasPreedit()) {
                     val raw = rimeEngine.getRawInput()
                     if (raw.isNotEmpty()) {
-                        currentInputConnection?.commitText("$raw ", 1)
+                        currentInputConnection?.commitText(applyCapsLockCase("$raw "), 1)
                     }
                     clearRimeComposition()
                 }
@@ -490,13 +498,13 @@ class BlackBerryImeService : InputMethodService() {
                 if (currentRimeState.candidates.isNotEmpty()) {
                     val state = rimeEngine.selectCandidate(0, RimeEngine.DEFAULT_CANDIDATE_LIMIT)
                     if (state.commitText.isNotEmpty()) {
-                        currentInputConnection?.commitText(state.commitText, 1)
+                        currentInputConnection?.commitText(applyCapsLockCase(state.commitText), 1)
                     }
                     renderRimeState(state)
                 } else if (stateMachine.isEnglishCandidateMode() && rimeEngine.hasPreedit()) {
                     val raw = rimeEngine.getRawInput()
                     if (raw.isNotEmpty()) {
-                        currentInputConnection?.commitText(raw, 1)
+                        currentInputConnection?.commitText(applyCapsLockCase(raw), 1)
                     }
                     clearRimeComposition()
                 } else {
@@ -510,7 +518,7 @@ class BlackBerryImeService : InputMethodService() {
                 val raw = rimeEngine.getRawInput()
                 val combined = raw + action.trailingText
                 if (combined.isNotEmpty()) {
-                    currentInputConnection?.commitText(combined, 1)
+                    currentInputConnection?.commitText(applyCapsLockCase(combined), 1)
                 }
                 clearRimeComposition()
                 renderStatusBadge()
@@ -590,7 +598,7 @@ class BlackBerryImeService : InputMethodService() {
             val shouldAddSpace = appendEnglishSpace &&
                 stateMachine.isEnglishCandidateMode() &&
                 state.preedit.isEmpty()
-            val textToCommit = if (shouldAddSpace) "${state.commitText} " else state.commitText
+            val textToCommit = applyCapsLockCase(if (shouldAddSpace) "${state.commitText} " else state.commitText)
             currentInputConnection?.commitText(textToCommit, 1)
         }
         renderRimeState(state)
@@ -606,7 +614,7 @@ class BlackBerryImeService : InputMethodService() {
             val items = if (hasMore) fetched.take(nextLimit) else fetched
             currentCandidateLimit = nextLimit
             currentRimeState = currentRimeState.copy(
-                candidates = items,
+                candidates = items.map { applyCapsLockCase(it) },
                 hasMoreCandidates = hasMore
             )
         } finally {
@@ -737,10 +745,18 @@ class BlackBerryImeService : InputMethodService() {
     }
 
     private fun renderRimeState(state: RimeState) {
-        currentRimeState = state
+        val displayState = if (stateMachine.isEnglishCapsLock()) {
+            state.copy(
+                preedit = state.preedit.uppercase(),
+                candidates = state.candidates.map { it.uppercase() }
+            )
+        } else {
+            state
+        }
+        currentRimeState = displayState
         selectedCandidateIndex = 0
         paginator.reset()
-        preeditView?.text = state.preedit
+        preeditView?.text = displayState.preedit
         renderCurrentCandidatePage()
     }
 
