@@ -3,6 +3,7 @@ package com.kevinput.ime.service
 import android.content.res.Configuration
 import android.graphics.drawable.GradientDrawable
 import android.inputmethodservice.InputMethodService
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.text.InputType
@@ -193,6 +194,27 @@ class BlackBerryImeService : InputMethodService() {
         stateMachine.applyFieldOverride(overrideType)
         syncRimeSchemaForCurrentMode()
         renderStatusBadge()
+        // Hardware-keyboard device: focus alone does not make the system show
+        // the input view (only a tap / showSoftInput does), so keys would be
+        // composed invisibly until the user taps the field. Force-show the
+        // candidate bar whenever a new input session starts.
+        ensureInputViewShown()
+    }
+
+    /**
+     * Show the candidate bar if it is currently hidden. Called when an input
+     * session starts and on every hardware key press, so pressing Back to
+     * dismiss the bar does not leave the IME composing invisibly: the next
+     * key press brings the bar back.
+     */
+    private fun ensureInputViewShown() {
+        if (isInputViewShown) return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            requestShowSelf(0)
+        } else {
+            @Suppress("DEPRECATION")
+            showWindow(true)
+        }
     }
 
     override fun onFinishInput() {
@@ -228,6 +250,13 @@ class BlackBerryImeService : InputMethodService() {
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
         KeyEventLogger.logIfEnabled(currentSettings.debugKeyEvent, "DOWN", keyCode, event)
         if (event == null) return super.onKeyDown(keyCode, event)
+
+        // Keys still reach the IME while the bar is hidden (e.g. after Back),
+        // but nothing is visible; bring the bar back on the first key press.
+        // Back itself is excluded so dismissing the bar still works.
+        if (keyCode != KeyEvent.KEYCODE_BACK) {
+            ensureInputViewShown()
+        }
 
         if (KeyTesterBus.isTesterActive && keyCode != KeyEvent.KEYCODE_BACK) {
             KeyTesterBus.emit("DOWN", keyCode, event)
