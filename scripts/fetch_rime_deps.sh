@@ -10,26 +10,20 @@ trap 'rm -rf "$TMP_DIR"' EXIT
 
 mkdir -p "$JNILIBS_DIR" "$CPP_INCLUDE_DIR" "$ASSETS_RIME_DIR"
 
-echo "1/3 Fetching rime_api.h..."
+# Pin to Trime v3.3.13 and its matching librime commit: Trime v3.3.14+ builds
+# librime_jni.so with -fvisibility=hidden and --exclude-libs,ALL, which hides
+# rime_get_api and breaks linking against libkev_rime_jni.so.
+LIBRIME_COMMIT="56737cd29a4d393a104a2098ece3697aa2810465"
+TRIME_TAG="v3.3.13"
+TRIME_APK_URL="https://github.com/osfans/trime/releases/download/${TRIME_TAG}/com.osfans.trime-v3.3.13-0-gb5cad1a4-arm64-v8a-release.apk"
+
+echo "1/3 Fetching rime_api.h (${LIBRIME_COMMIT:0:8})..."
 curl -fsSL -H "User-Agent: KevInput-CI" \
-  "https://raw.githubusercontent.com/rime/librime/master/src/rime_api.h" \
+  "https://raw.githubusercontent.com/rime/librime/${LIBRIME_COMMIT}/src/rime_api.h" \
   -o "$CPP_INCLUDE_DIR/rime_api.h"
 
-echo "2/3 Fetching standalone arm64-v8a librime_jni.so from osfans/trime..."
-TRIME_URL="$(curl -fsSL -H "User-Agent: KevInput-CI" \
-  "https://api.github.com/repos/osfans/trime/releases/latest" \
-  | python3 -c 'import json, re, sys
-data = json.load(sys.stdin)
-for a in data.get("assets", []):
-    if re.search(r"arm64-v8a.*\.apk$", a["name"]):
-        print(a["browser_download_url"])
-        break
-')"
-if [ -z "$TRIME_URL" ]; then
-  echo "Failed to resolve arm64-v8a APK from osfans/trime releases" >&2
-  exit 1
-fi
-curl -fsSL -L -H "User-Agent: KevInput-CI" "$TRIME_URL" -o "$TMP_DIR/trime.apk"
+echo "2/3 Fetching standalone arm64-v8a librime_jni.so from osfans/trime ${TRIME_TAG}..."
+curl -fsSL -L -H "User-Agent: KevInput-CI" "$TRIME_APK_URL" -o "$TMP_DIR/trime.apk"
 unzip -q -o "$TMP_DIR/trime.apk" "lib/arm64-v8a/librime_jni.so" -d "$TMP_DIR/trime"
 cp -f "$TMP_DIR/trime/lib/arm64-v8a/librime_jni.so" "$JNILIBS_DIR/librime_jni.so"
 

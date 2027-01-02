@@ -30,10 +30,18 @@ function Download-File($Url, $Dest) {
     Invoke-WebRequest -Uri $Url -OutFile $Dest -Headers $Headers -UseBasicParsing
 }
 
+# Pin to Trime v3.3.13 and its matching librime commit: Trime v3.3.14+ builds
+# librime_jni.so with -fvisibility=hidden and --exclude-libs,ALL, which hides
+# rime_get_api and breaks linking against libkev_rime_jni.so.
+$LibRimeCommit = "56737cd29a4d393a104a2098ece3697aa2810465"
+$TrimeTag = "v3.3.13"
+$TrimeApkName = "com.osfans.trime-v3.3.13-0-gb5cad1a4-arm64-v8a-release.apk"
+$TrimeApkUrl = "https://github.com/osfans/trime/releases/download/$TrimeTag/$TrimeApkName"
+
 # 1. Fetch rime_api.h from upstream rime/librime
 $RimeHeaderPath = Join-Path $CppIncludeDir "rime_api.h"
 if ($Force -or -not (Test-Path $RimeHeaderPath)) {
-    Download-File "https://raw.githubusercontent.com/rime/librime/master/src/rime_api.h" $RimeHeaderPath
+    Download-File "https://raw.githubusercontent.com/rime/librime/$LibRimeCommit/src/rime_api.h" $RimeHeaderPath
 } else {
     Write-Host "rime_api.h already exists; skipping (use -Force to re-download)."
 }
@@ -47,19 +55,13 @@ if ($Force -or -not (Test-Path $LibRimePath)) {
     # Remove any stale librime.so from previous runs
     Remove-Item -Force -ErrorAction SilentlyContinue (Join-Path $JniLibsDir "librime.so")
 
-    $Rel = Invoke-RestMethod -Uri "https://api.github.com/repos/osfans/trime/releases/latest" -Headers $Headers
-    $Asset = $Rel.assets | Where-Object { $_.name -match "arm64-v8a.*\.apk$" } | Select-Object -First 1
-    if ($null -eq $Asset) {
-        throw "Could not find arm64-v8a APK in osfans/trime latest release."
-    }
-
-    Download-File $Asset.browser_download_url $ApkZip
+    Download-File $TrimeApkUrl $ApkZip
     Expand-Archive -Path $ApkZip -DestinationPath $ExtractDir -Force
 
     $ArmDir = Join-Path $ExtractDir "lib\arm64-v8a"
     $SrcLib = Join-Path $ArmDir "librime_jni.so"
     if (-not (Test-Path $SrcLib)) {
-        throw "librime_jni.so not found in $($Asset.name)"
+        throw "librime_jni.so not found in $TrimeApkName"
     }
 
     $ReadElf = Get-ChildItem "$env:LOCALAPPDATA\Android\Sdk\ndk\*\toolchains\llvm\prebuilt\windows-x86_64\bin\llvm-readelf.exe" -ErrorAction SilentlyContinue | Select-Object -Last 1
